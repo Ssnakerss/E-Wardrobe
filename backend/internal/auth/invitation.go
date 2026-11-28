@@ -25,6 +25,11 @@ type Invitation struct {
 	ExpiresAt time.Time
 	UsedAt    *time.Time
 	RevokedAt *time.Time
+
+	// Token is the invitation token in the clear. Only its hash is stored, so a
+	// non-empty value means "just created" — it is the one chance to hand the
+	// token to the invited user (e-mail, link), and it cannot be recovered later.
+	Token string
 }
 
 // CreateInvitation creates a new invitation with a random token.
@@ -51,7 +56,10 @@ func CreateInvitation(ctx context.Context, q sqlc.Querier, email *string, ttl ti
 		return nil, fmt.Errorf("create invitation: %w", err)
 	}
 
-	return toInvitation(invite), nil
+	invitation := toInvitation(invite)
+	invitation.Token = token
+
+	return invitation, nil
 }
 
 // ValidateInvitation checks if an invitation token is valid and returns its details.
