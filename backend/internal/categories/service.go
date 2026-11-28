@@ -2,10 +2,12 @@ package categories
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/Ssnakerss/E-Wardrobe/internal/changejournal"
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database"
+	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database/sqlc"
 	"github.com/google/uuid"
 )
 
@@ -65,21 +67,30 @@ func (s *Service) List(ctx context.Context, exec database.Executor, userID uuid.
 func (s *Service) Update(ctx context.Context, exec database.Executor, userID uuid.UUID, patch CategoryPatch) (Category, error) {
 	existing, err := s.repo.GetByID(ctx, exec, patch.ID, userID)
 	if err != nil {
-		return existing, fmt.Errorf("category not found or not owned: %w", err)
+		if errors.Is(err, sqlc.ErrNotFound) {
+			return existing, fmt.Errorf("category not found or not owned: %w", ErrCategoryNotFound)
+		}
+		return existing, fmt.Errorf("get category: %w", err)
 	}
 
-	if patch.ParentID != nil && existing.ParentID != nil && *patch.ParentID != *existing.ParentID {
+	// A parent change must not turn the category into its own ancestor. The
+	// check also covers moving a root category (existing.ParentID == nil) and
+	// re-parenting a category onto itself.
+	if patch.ParentID != nil && (existing.ParentID == nil || *patch.ParentID != *existing.ParentID) {
 		isCycle, err := s.repo.CheckCycle(ctx, exec, patch.ID, *patch.ParentID)
 		if err != nil {
 			return existing, fmt.Errorf("check cycle: %w", err)
 		}
 		if isCycle {
-			return existing, fmt.Errorf("moving category would create a cycle")
+			return existing, fmt.Errorf("moving category would create a cycle: %w", ErrCycleDetected)
 		}
 	}
 
 	cat, err := s.repo.Update(ctx, exec, patch)
 	if err != nil {
+		if errors.Is(err, sqlc.ErrNotFound) {
+			return cat, fmt.Errorf("category version %d no longer current: %w", patch.BaseVersion, ErrVersionConflict)
+		}
 		return cat, fmt.Errorf("update category: %w", err)
 	}
 
@@ -102,7 +113,10 @@ func (s *Service) Update(ctx context.Context, exec database.Executor, userID uui
 func (s *Service) SoftDelete(ctx context.Context, exec database.Executor, id, userID uuid.UUID, version int64) error {
 	_, err := s.repo.GetByID(ctx, exec, id, userID)
 	if err != nil {
-		return fmt.Errorf("category not found or not owned: %w", err)
+		if errors.Is(err, sqlc.ErrNotFound) {
+			return fmt.Errorf("category not found or not owned: %w", ErrCategoryNotFound)
+		}
+		return fmt.Errorf("get category: %w", err)
 	}
 
 	itemsCount, err := s.repo.CountItemsInCategory(ctx, exec, id, userID)
@@ -110,7 +124,7 @@ func (s *Service) SoftDelete(ctx context.Context, exec database.Executor, id, us
 		return fmt.Errorf("count items: %w", err)
 	}
 	if itemsCount > 0 {
-		return fmt.Errorf("cannot delete category with active items")
+		return fmt.Errorf("cannot delete category with %d active items: %w", itemsCount, ErrCategoryInUse)
 	}
 
 	childrenCount, err := s.repo.CountChildCategories(ctx, exec, id, userID)
@@ -118,11 +132,14 @@ func (s *Service) SoftDelete(ctx context.Context, exec database.Executor, id, us
 		return fmt.Errorf("count children: %w", err)
 	}
 	if childrenCount > 0 {
-		return fmt.Errorf("cannot delete category with child categories")
+		return fmt.Errorf("cannot delete category with %d child categories: %w", childrenCount, ErrCategoryInUse)
 	}
 
 	err = s.repo.SoftDelete(ctx, exec, id, userID, version)
 	if err != nil {
+		if errors.Is(err, sqlc.ErrNotFound) {
+			return fmt.Errorf("category version %d no longer current: %w", version, ErrVersionConflict)
+		}
 		return fmt.Errorf("soft delete: %w", err)
 	}
 

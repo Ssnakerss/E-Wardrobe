@@ -10,9 +10,13 @@ WHERE user_id = $1
 FOR UPDATE;
 
 -- name: NextSeq :one
-UPDATE user_sync_state
-SET last_seq = last_seq + 1
-WHERE user_id = $1
+-- The sequence row is created on first use so that domain writes which journal
+-- a change before sync.Push initialized the user's sync state (for example
+-- POST /api/categories) still allocate a valid sequence. First value is 1.
+INSERT INTO user_sync_state (user_id, last_seq)
+VALUES ($1, 1)
+ON CONFLICT (user_id) DO UPDATE
+SET last_seq = user_sync_state.last_seq + 1
 RETURNING last_seq AS seq;
 
 -- name: CreateSyncChange :_, as

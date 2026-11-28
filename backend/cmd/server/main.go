@@ -85,18 +85,23 @@ func main() {
 	journal := changejournal.NewWriter(pool)
 
 	// Initialize services
+	catSvc := categories.NewService(catRepo, journal)
 	itemSvc := items.NewService(itemRepo, catRepo, journal)
 	photoSvc := photos.NewService(photoRepo, store, journal, cfg.PhotoStorageDir)
 
 	// Build router config
 	routerCfg := httpapi.RouterConfig{
-		Pool:      pool,
-		Store:     store,
-		TmpDir:    cfg.PhotoStorageDir,
-		Journal:   journal,
-		ItemSvc:   itemSvc,
-		PhotoSvc:  photoSvc,
-		PhotoRepo: photoRepo,
+		Pool:         pool,
+		Store:        store,
+		TmpDir:       cfg.PhotoStorageDir,
+		Journal:      journal,
+		CatSvc:       catSvc,
+		CatRepo:      catRepo,
+		ItemSvc:      itemSvc,
+		PhotoSvc:     photoSvc,
+		PhotoRepo:    photoRepo,
+		CookieSecure: cfg.SessionCookieSecure,
+		SessionTTL:   cfg.SessionTTL,
 	}
 
 	// Main router

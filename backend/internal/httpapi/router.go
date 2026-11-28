@@ -19,15 +19,17 @@ import (
 
 // RouterConfig holds dependencies for the HTTP router.
 type RouterConfig struct {
-	Pool      *database.Pool
-	Store     storage.PhotoStorage
-	TmpDir    string
-	Journal   *changejournal.Writer
-	CatSvc    *categories.Service
-	CatRepo   *categories.Repository
-	ItemSvc   *items.Service
-	PhotoSvc  *photos.Service
-	PhotoRepo *photos.Repository
+	Pool         *database.Pool
+	Store        storage.PhotoStorage
+	TmpDir       string
+	Journal      *changejournal.Writer
+	CatSvc       *categories.Service
+	CatRepo      *categories.Repository
+	ItemSvc      *items.Service
+	PhotoSvc     *photos.Service
+	PhotoRepo    *photos.Repository
+	CookieSecure bool
+	SessionTTL   time.Duration
 }
 
 // NewRouter creates and configures the HTTP router.
@@ -41,17 +43,9 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.Timeout(60 * time.Second))
 
-	// Auth endpoints (no auth)
-	r.Post("/auth/invitations/validate", authValidateInvitation)
-	r.Post("/auth/register", authRegister)
-	r.Post("/auth/login", authLogin)
-	r.Post("/auth/logout", authLogout)
-	r.Get("/auth/csrf", authCSRF)
-	r.Get("/auth/me", authMe)
-
-	// Recovery endpoints (no auth)
-	r.Post("/auth/recovery/validate", recoveryValidate)
-	r.Post("/auth/recovery/complete", recoveryComplete)
+	// Auth endpoints. They resolve the session themselves when one is needed
+	// (logout, csrf, me), so the auth middleware is not mounted for them.
+	newAuthHandler(cfg).registerRoutes(r)
 
 	// Create sync service
 	syncRepo := sync.NewRepository(cfg.Pool)
@@ -62,12 +56,12 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		r.Use(func(next http.Handler) http.Handler {
 			return authMiddleware(cfg.Pool, next)
 		})
+		// Cookie sessions must prove they know the session-bound CSRF token on
+		// unsafe methods; bearer clients pass through untouched.
+		r.Use(csrfMiddleware(cfg.Pool))
 
-		// Categories (placeholder)
-		r.Get("/categories", listCategories)
-		r.Post("/categories", createCategory)
-		r.Patch("/categories/{categoryId}", updateCategory)
-		r.Delete("/categories/{categoryId}", deleteCategory)
+		// Categories
+		newCategoryHandler(cfg.CatSvc, cfg.Pool).registerRoutes(r)
 
 		// Items
 		itemHandler := newItemHandler(cfg.ItemSvc, cfg.Pool)
@@ -84,104 +78,6 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	})
 
 	return r
-}
-
-// Placeholder handlers — to be replaced with actual implementations.
-
-func authValidateInvitation(w http.ResponseWriter, r *http.Request) {
-	RespondJSON(w, http.StatusOK, map[string]any{"message": "placeholder"})
-}
-
-func authRegister(w http.ResponseWriter, r *http.Request) {
-	RespondJSON(w, http.StatusCreated, map[string]any{"message": "placeholder"})
-}
-
-func authLogin(w http.ResponseWriter, r *http.Request) {
-	RespondJSON(w, http.StatusOK, map[string]any{"message": "placeholder"})
-}
-
-func authLogout(w http.ResponseWriter, r *http.Request) {
-	RespondNoContent(w)
-}
-
-func authCSRF(w http.ResponseWriter, r *http.Request) {
-	RespondJSON(w, http.StatusOK, map[string]any{"csrf_token": "placeholder"})
-}
-
-func authMe(w http.ResponseWriter, r *http.Request) {
-	RespondJSON(w, http.StatusOK, map[string]any{"message": "placeholder"})
-}
-
-func recoveryValidate(w http.ResponseWriter, r *http.Request) {
-	RespondJSON(w, http.StatusOK, map[string]any{"message": "placeholder"})
-}
-
-func recoveryComplete(w http.ResponseWriter, r *http.Request) {
-	RespondNoContent(w)
-}
-
-func listCategories(w http.ResponseWriter, r *http.Request) {
-	RespondJSON(w, http.StatusOK, map[string]any{"categories": []any{}})
-}
-
-func createCategory(w http.ResponseWriter, r *http.Request) {
-	RespondJSON(w, http.StatusCreated, map[string]any{"message": "placeholder"})
-}
-
-func updateCategory(w http.ResponseWriter, r *http.Request) {
-	RespondJSON(w, http.StatusOK, map[string]any{"message": "placeholder"})
-}
-
-func deleteCategory(w http.ResponseWriter, r *http.Request) {
-	RespondNoContent(w)
-}
-
-func listItems(w http.ResponseWriter, r *http.Request) {
-	RespondJSON(w, http.StatusOK, map[string]any{"items": []any{}, "next_cursor": (*string)(nil)})
-}
-
-func createItem(w http.ResponseWriter, r *http.Request) {
-	RespondJSON(w, http.StatusCreated, map[string]any{"message": "placeholder"})
-}
-
-func getItem(w http.ResponseWriter, r *http.Request) {
-	RespondJSON(w, http.StatusOK, map[string]any{"message": "placeholder"})
-}
-
-func updateItem(w http.ResponseWriter, r *http.Request) {
-	RespondJSON(w, http.StatusOK, map[string]any{"message": "placeholder"})
-}
-
-func deleteItem(w http.ResponseWriter, r *http.Request) {
-	RespondNoContent(w)
-}
-
-func archiveItem(w http.ResponseWriter, r *http.Request) {
-	RespondJSON(w, http.StatusOK, map[string]any{"message": "placeholder"})
-}
-
-func storageLocations(w http.ResponseWriter, r *http.Request) {
-	RespondJSON(w, http.StatusOK, map[string]any{"suggestions": []string{}})
-}
-
-func createPhoto(w http.ResponseWriter, r *http.Request) {
-	RespondJSON(w, http.StatusCreated, map[string]any{"message": "placeholder"})
-}
-
-func uploadPhotoContent(w http.ResponseWriter, r *http.Request) {
-	RespondJSON(w, http.StatusOK, map[string]any{"message": "placeholder"})
-}
-
-func getPhotoContent(w http.ResponseWriter, r *http.Request) {
-	RespondNoContent(w)
-}
-
-func deletePhoto(w http.ResponseWriter, r *http.Request) {
-	RespondNoContent(w)
-}
-
-func updatePhotoOrder(w http.ResponseWriter, r *http.Request) {
-	RespondJSON(w, http.StatusOK, map[string]any{"message": "placeholder"})
 }
 
 // syncPushHandler returns an HTTP handler for sync push.

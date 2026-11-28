@@ -25,6 +25,36 @@ type Tx interface {
 // The repository receives a transaction-bound query executor.
 type TxFunc func(ctx context.Context, tx pgx.Tx) error
 
+// TxWrapper adapts a pgx.Tx to the Executor and Tx interfaces the domain layer
+// works with: pgx.Tx exposes Exec/Query/QueryRow, while Executor expects the
+// context-aware methods of the same names.
+type TxWrapper struct {
+	tx pgx.Tx
+}
+
+// NewTxWrapper wraps an open transaction so it can be handed to repositories
+// and services that take a database.Executor.
+func NewTxWrapper(tx pgx.Tx) *TxWrapper {
+	return &TxWrapper{tx: tx}
+}
+
+func (w *TxWrapper) ExecContext(ctx context.Context, query string, args ...any) (pgconn.CommandTag, error) {
+	return w.tx.Exec(ctx, query, args...)
+}
+
+func (w *TxWrapper) QueryContext(ctx context.Context, query string, args ...any) (pgx.Rows, error) {
+	return w.tx.Query(ctx, query, args...)
+}
+
+func (w *TxWrapper) QueryRowContext(ctx context.Context, query string, args ...any) pgx.Row {
+	return w.tx.QueryRow(ctx, query, args...)
+}
+
+// Begin starts a nested transaction through the savepoint mechanism of pgx.
+func (w *TxWrapper) Begin(ctx context.Context) (pgx.Tx, error) {
+	return w.tx.Begin(ctx)
+}
+
 // WithTransaction begins a transaction, executes fn, and commits or rolls back.
 // The transaction is rolled back on any error or panic.
 func WithTransaction(ctx context.Context, pool *Pool, fn TxFunc) error {

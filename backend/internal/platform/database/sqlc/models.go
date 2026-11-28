@@ -527,31 +527,10 @@ func (q *Queries) QueryRowContext(ctx context.Context, query string, args ...any
 
 // --- Stub implementations for Querier interface ---
 // These are placeholders. sqlc will generate real implementations.
+//
+// Identity, categories and sync queries are implemented for real in
+// queries_identity.go, queries_categories.go and queries_sync.go.
 
-func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) { return User{}, ErrNotFound }
-func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) { return User{}, ErrNotFound }
-func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) { return User{}, ErrNotFound }
-func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) (User, error) { return User{}, ErrNotFound }
-func (q *Queries) CreateInvitation(ctx context.Context, arg CreateInvitationParams) (Invitation, error) { return Invitation{}, ErrNotFound }
-func (q *Queries) GetInvitationByTokenHash(ctx context.Context, tokenHash string) (Invitation, error) { return Invitation{}, ErrNotFound }
-func (q *Queries) MarkInvitationUsed(ctx context.Context, arg MarkInvitationUsedParams) (Invitation, error) { return Invitation{}, ErrNotFound }
-func (q *Queries) RevokeInvitation(ctx context.Context, id uuid.UUID) (Invitation, error) { return Invitation{}, ErrNotFound }
-func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error) { return Session{}, ErrNotFound }
-func (q *Queries) GetSessionByTokenHash(ctx context.Context, tokenHash string) (Session, error) { return Session{}, ErrNotFound }
-func (q *Queries) RevokeSession(ctx context.Context, id uuid.UUID) (Session, error) { return Session{}, ErrNotFound }
-func (q *Queries) RevokeUserSessions(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) { return nil, ErrNotFound }
-func (q *Queries) UpdateSessionLastUsed(ctx context.Context, id uuid.UUID) (Session, error) { return Session{}, ErrNotFound }
-func (q *Queries) CreateRecoveryToken(ctx context.Context, arg CreateRecoveryTokenParams) (RecoveryToken, error) { return RecoveryToken{}, ErrNotFound }
-func (q *Queries) GetRecoveryTokenByHash(ctx context.Context, tokenHash string) (RecoveryToken, error) { return RecoveryToken{}, ErrNotFound }
-func (q *Queries) MarkRecoveryTokenUsed(ctx context.Context, id uuid.UUID) (RecoveryToken, error) { return RecoveryToken{}, ErrNotFound }
-func (q *Queries) UpsertCategory(ctx context.Context, arg UpsertCategoryParams) (Category, error) { return Category{}, ErrNotFound }
-func (q *Queries) GetCategory(ctx context.Context, arg GetCategoryParams) (Category, error) { return Category{}, ErrNotFound }
-func (q *Queries) ListCategories(ctx context.Context, userID uuid.UUID) ([]Category, error) { return nil, ErrNotFound }
-func (q *Queries) UpdateCategory(ctx context.Context, arg UpdateCategoryParams) (Category, error) { return Category{}, ErrNotFound }
-func (q *Queries) SoftDeleteCategory(ctx context.Context, arg SoftDeleteCategoryParams) (Category, error) { return Category{}, ErrNotFound }
-func (q *Queries) CheckCategoryCycle(ctx context.Context, arg CheckCategoryCycleParams) (bool, error) { return false, ErrNotFound }
-func (q *Queries) CountItemsInCategory(ctx context.Context, arg CountItemsInCategoryParams) (int64, error) { return 0, ErrNotFound }
-func (q *Queries) CountChildCategories(ctx context.Context, arg CountChildCategoriesParams) (int64, error) { return 0, ErrNotFound }
 func (q *Queries) CreateItem(ctx context.Context, arg CreateItemParams) (Item, error) { return Item{}, ErrNotFound }
 func (q *Queries) GetItem(ctx context.Context, arg GetItemParams) (Item, error) { return Item{}, ErrNotFound }
 func (q *Queries) UpdateItem(ctx context.Context, arg UpdateItemParams) (Item, error) { return Item{}, ErrNotFound }
@@ -567,10 +546,3 @@ func (q *Queries) GetPhotoByItem(ctx context.Context, arg GetPhotoByItemParams) 
 func (q *Queries) UpdatePhoto(ctx context.Context, arg UpdatePhotoParams) (Photo, error) { return Photo{}, ErrNotFound }
 func (q *Queries) SoftDeletePhoto(ctx context.Context, arg SoftDeletePhotoParams) (Photo, error) { return Photo{}, ErrNotFound }
 func (q *Queries) UpdatePhotoSortOrder(ctx context.Context, arg UpdatePhotoSortOrderParams) (Photo, error) { return Photo{}, ErrNotFound }
-func (q *Queries) UpsertUserSyncState(ctx context.Context, userID uuid.UUID) (UserSyncState, error) { return UserSyncState{}, ErrNotFound }
-func (q *Queries) GetOrCreateUserSyncState(ctx context.Context, userID uuid.UUID) (UserSyncState, error) { return UserSyncState{}, ErrNotFound }
-func (q *Queries) NextSeq(ctx context.Context, userID uuid.UUID) (int64, error) { return 0, ErrNotFound }
-func (q *Queries) CreateSyncChange(ctx context.Context, arg CreateSyncChangeParams) error { return ErrNotFound }
-func (q *Queries) ListSyncChanges(ctx context.Context, arg ListSyncChangesParams) ([]SyncChange, error) { return nil, ErrNotFound }
-func (q *Queries) CreateProcessedMutation(ctx context.Context, arg CreateProcessedMutationParams) error { return ErrNotFound }
-func (q *Queries) GetProcessedMutation(ctx context.Context, arg GetProcessedMutationParams) (ProcessedMutation, error) { return ProcessedMutation{}, ErrNotFound }

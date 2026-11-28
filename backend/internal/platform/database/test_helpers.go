@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"testing"
 	"time"
 
@@ -23,22 +24,17 @@ type TestDB struct {
 }
 
 // SetupTestDB creates a new test database with migrations applied.
+// The test is skipped when no Docker endpoint is reachable, since the Postgres
+// container needs one.
 func SetupTestDB(t *testing.T) *TestDB {
 	t.Helper()
 
 	ctx := context.Background()
 
-	container, err := postgres.RunContainer(ctx,
-		testcontainers.WithImage("postgres:17-alpine"),
-		postgres.WithDatabase("test"),
-		postgres.WithUsername("test"),
-		postgres.WithPassword("test"),
-		testcontainers.WithWaitStrategy(
-			wait.ForLog("database system is ready to accept connections").
-				WithOccurrence(2).
-				WithStartupTimeout(30*time.Second)),
-	)
-	require.NoError(t, err)
+	container, err := runPostgresContainer(ctx)
+	if err != nil {
+		t.Skipf("postgres testcontainer unavailable: %v", err)
+	}
 
 	t.Cleanup(func() {
 		_ = container.Terminate(ctx)
@@ -64,7 +60,7 @@ func SetupTestDB(t *testing.T) *TestDB {
 	t.Cleanup(func() { _ = db.Close() })
 
 	require.NoError(t, goose.SetDialect("postgres"))
-	require.NoError(t, goose.Up(db, "../../../../migrations"))
+	require.NoError(t, goose.Up(db, "../../platform/migration/migrations"))
 
 	tDB := &TestDB{
 		Container: container,
@@ -95,5 +91,28 @@ func (tDB *TestDB) ResetDB(t *testing.T) {
 	require.NoError(t, err)
 	defer db.Close()
 
-	require.NoError(t, goose.Up(db, "../../../../migrations"))
+	require.NoError(t, goose.Up(db, "../../platform/migration/migrations"))
+}
+
+// runPostgresContainer starts the Postgres testcontainer. testcontainers-go
+// panics while resolving the Docker endpoint when no daemon is configured
+// (common on Windows without Docker Desktop), so the panic is turned into an
+// error the caller converts into a skipped test.
+func runPostgresContainer(ctx context.Context) (container *postgres.PostgresContainer, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			container, err = nil, fmt.Errorf("docker endpoint unavailable: %v", r)
+		}
+	}()
+
+	return postgres.RunContainer(ctx,
+		testcontainers.WithImage("postgres:17-alpine"),
+		postgres.WithDatabase("test"),
+		postgres.WithUsername("test"),
+		postgres.WithPassword("test"),
+		testcontainers.WithWaitStrategy(
+			wait.ForLog("database system is ready to accept connections").
+				WithOccurrence(2).
+				WithStartupTimeout(30*time.Second)),
+	)
 }
