@@ -1,9 +1,21 @@
-.PHONY: build run migrate-up migrate-down test test-race sqlc-gen lint docker-up docker-down web-copy
+.PHONY: build run migrate-up migrate-down migrate-status migrate-create test test-race sqlc-gen lint docker-up docker-down web-copy
 
 MODULE  := github.com/Ssnakerss/E-Wardrobe
 SERVER  := ./cmd/server
 CLI     := ./cmd/wardrobe
-MIGRATIONS := ../../migrations
+# Migrations live next to the Go package that embeds them (see
+# internal/platform/migration/migration.go, //go:embed migrations/*.sql).
+# The old value (../../migrations) pointed at a directory that does not exist.
+MIGRATIONS := ./internal/platform/migration/migrations
+
+# NOTE: the goose CLI package (github.com/pressly/goose/v3/cmd/goose) imports
+# every database driver goose supports, and those modules are not in go.sum,
+# so `go run ...cmd/goose` currently fails with "missing go.sum entry".
+# The server applies migrations on startup, so these targets are only needed
+# for manual status/rollback work; wiring the CLI as a pinned Go tool
+# (go.mod `tool` directive) is tracked as a follow-up.
+GOOSE     := go run github.com/pressly/goose/v3/cmd/goose -dir $(MIGRATIONS)
+GOOSE_ENV := GOOSE_DRIVER=postgres GOOSE_DBSTRING="$(DATABASE_URL)"
 
 web-copy:
 	cd ../web && npm run build
@@ -18,13 +30,20 @@ run:
 	go run $(SERVER)
 
 migrate-up:
-	go run github.com/pressly/goose/v3/cmd/goose -dir ../../migrations up
+	@test -n "$(DATABASE_URL)" || { echo "DATABASE_URL is not set"; exit 1; }
+	$(GOOSE_ENV) $(GOOSE) up
 
 migrate-down:
-	go run github.com/pressly/goose/v3/cmd/goose -dir ../../migrations down
+	@test -n "$(DATABASE_URL)" || { echo "DATABASE_URL is not set"; exit 1; }
+	$(GOOSE_ENV) $(GOOSE) down
+
+migrate-status:
+	@test -n "$(DATABASE_URL)" || { echo "DATABASE_URL is not set"; exit 1; }
+	$(GOOSE_ENV) $(GOOSE) status
 
 migrate-create:
-	go run github.com/pressly/goose/v3/cmd/goose -dir ../../migrations create $(NAME) sql
+	@test -n "$(NAME)" || { echo "usage: make migrate-create NAME=my_change"; exit 1; }
+	$(GOOSE) create $(NAME) sql
 
 test:
 	go test -race -count=1 ./...
