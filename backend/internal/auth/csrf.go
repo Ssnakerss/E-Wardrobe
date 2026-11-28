@@ -5,13 +5,20 @@ import (
 	"fmt"
 
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database/sqlc"
-	"github.com/google/uuid"
 )
 
-// GetCSRFToken returns the CSRF token for the given session.
-func GetCSRFToken(ctx context.Context, q sqlc.Querier, sessionID uuid.UUID) (string, error) {
-	s, err := q.GetSessionByTokenHash(ctx, sessionID.String())
+// GetCSRFToken returns the CSRF token of the session identified by its raw
+// session token (the value stored in the wardrobe_session cookie).
+//
+// Note: the lookup must go through the session token hash. Looking the session
+// up by its UUID would never match, because sessions.token_hash stores the hash
+// of the opaque token, not the session ID.
+func GetCSRFToken(ctx context.Context, q sqlc.Querier, sessionToken string) (string, error) {
+	s, err := q.GetSessionByTokenHash(ctx, HashToken(sessionToken))
 	if err != nil {
+		if err == sqlc.ErrNotFound {
+			return "", ErrSessionExpired
+		}
 		return "", fmt.Errorf("get session: %w", err)
 	}
 

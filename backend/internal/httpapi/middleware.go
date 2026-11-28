@@ -2,11 +2,13 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 
 	"github.com/Ssnakerss/E-Wardrobe/internal/auth"
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database"
+	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database/sqlc"
 	"github.com/google/uuid"
 )
 
@@ -14,16 +16,30 @@ import (
 type ContextKey string
 
 const (
-	UserIDKey ContextKey = "user_id"
+	UserIDKey  ContextKey = "user_id"
+	SessionKey ContextKey = "session"
 )
 
-// authMiddleware extracts the user ID from the request and stores it in the context.
-// It supports both Bearer token (mobile) and cookie-based (web) authentication.
+// sessionInfo records the resolved session together with the credential the
+// request presented. Downstream middleware needs that distinction: a cookie
+// session can be attached by a third-party page on its own, a bearer token
+// cannot.
+type sessionInfo struct {
+	session   *auth.Session
+	viaCookie bool
+}
+
+// authMiddleware resolves the session from the request and stores the user ID
+// and the session details in the context. It supports both Bearer token
+// (mobile) and cookie-based (web) authentication.
 func authMiddleware(pool *database.Pool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token := extractBearerToken(r)
+		viaCookie := false
+
 		if token == "" {
 			token = extractCookieToken(r)
+			viaCookie = token != ""
 		}
 
 		if token == "" {
@@ -31,16 +47,31 @@ func authMiddleware(pool *database.Pool, next http.Handler) http.Handler {
 			return
 		}
 
-		// Look up session and extract user ID
-		userID, err := auth.GetUserIDFromSessionPool(r.Context(), pool, token)
+		session, err := auth.GetSession(r.Context(), sqlc.New(pool), token)
 		if err != nil {
-			WriteError(w, Unauthorized("invalid session"))
+			if errors.Is(err, auth.ErrSessionExpired) {
+				WriteError(w, Unauthorized("invalid session"))
+				return
+			}
+
+			WriteError(w, InternalError("failed to validate session"))
 			return
 		}
 
-		ctx := context.WithValue(r.Context(), UserIDKey, userID)
+		ctx := context.WithValue(r.Context(), UserIDKey, session.UserID)
+		ctx = context.WithValue(ctx, SessionKey, sessionInfo{session: session, viaCookie: viaCookie})
+
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// sessionFromContext returns the session resolved by authMiddleware, if any.
+func sessionFromContext(r *http.Request) (sessionInfo, bool) {
+	info, ok := r.Context().Value(SessionKey).(sessionInfo)
+	if !ok || info.session == nil {
+		return sessionInfo{}, false
+	}
+	return info, true
 }
 
 // extractBearerToken extracts the Bearer token from the Authorization header.

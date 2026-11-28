@@ -56,6 +56,12 @@ func NotFound(message string) *AppError {
 	return NewAppError("not_found", message, http.StatusNotFound)
 }
 
+// Gone returns a 410 gone error, used for tokens that existed once and are no
+// longer usable (expired, revoked or already used invitations/tokens).
+func Gone(message string) *AppError {
+	return NewAppError("gone", message, http.StatusGone)
+}
+
 // ValidationError returns a 422 validation error.
 func ValidationError(message string) *AppError {
 	return NewAppError("validation_failed", message, http.StatusUnprocessableEntity)
@@ -64,6 +70,18 @@ func ValidationError(message string) *AppError {
 // Conflict returns a 409 conflict error.
 func Conflict(message string) *AppError {
 	return NewAppError("conflict", message, http.StatusConflict)
+}
+
+// InternalError returns a 500 error.
+func InternalError(message string) *AppError {
+	return NewAppError("internal_error", message, http.StatusInternalServerError)
+}
+
+// CSRFExpired returns a 419 error for a missing or stale CSRF token. The web
+// client reacts to this status by fetching a fresh token and repeating the
+// request once, so it must stay distinct from 403.
+func CSRFExpired(message string) *AppError {
+	return NewAppError("csrf_token_expired", message, 419)
 }
 
 // WriteError writes an AppError as a JSON response.

@@ -26,6 +26,8 @@ type Session struct {
 	DeviceName *string
 	ExpiresAt  time.Time
 	LastUsed   *time.Time
+	Token      string
+	CSRFToken  *string
 }
 
 // CreateUser creates a new user with the given email and hashed password.
@@ -76,6 +78,12 @@ func CreateSession(ctx context.Context, q sqlc.Querier, userID uuid.UUID, client
 		csrfToken = &cs
 	}
 
+	// sessions.csrf_token_hash keeps the token itself, not a digest: the SPA
+	// obtains it through GET /auth/csrf and echoes it back in X-CSRF-Token, so
+	// the server has to be able to hand the value out again. A rename to
+	// sessions.csrf_token (or a hash-based synchronizer pattern) is tracked as a
+	// follow-up.
+
 	var deviceNameSQL sql.NullString
 	if deviceName != nil {
 		deviceNameSQL = sql.NullString{String: *deviceName, Valid: true}
@@ -101,6 +109,8 @@ func CreateSession(ctx context.Context, q sqlc.Querier, userID uuid.UUID, client
 		DeviceName: nullableStringFromSQL(s.DeviceName),
 		ExpiresAt:  s.ExpiresAt,
 		LastUsed:   nullableTimeFromSQL(s.LastUsed),
+		Token:      token,
+		CSRFToken:  csrfToken,
 	}, nil
 }
 
@@ -123,6 +133,7 @@ func GetSession(ctx context.Context, q sqlc.Querier, token string) (*Session, er
 		DeviceName: nullableStringFromSQL(s.DeviceName),
 		ExpiresAt:  s.ExpiresAt,
 		LastUsed:   nullableTimeFromSQL(s.LastUsed),
+		CSRFToken:  s.CSRFTokenHash,
 	}, nil
 }
 
