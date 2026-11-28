@@ -1,6 +1,7 @@
 # Dependencies
 node_modules/
-/package-lock.json
+# NOTE: package-lock.json must stay tracked. `npm ci` (web-ci.yml) refuses to
+# run without a lockfile, and the plan pins the dependency set via the lock.
 
 # Build
 dist/
