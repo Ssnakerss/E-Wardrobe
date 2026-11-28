@@ -33,6 +33,7 @@ type Querier interface {
 	GetInvitationByTokenHash(ctx context.Context, tokenHash string) (Invitation, error)
 	MarkInvitationUsed(ctx context.Context, arg MarkInvitationUsedParams) (Invitation, error)
 	RevokeInvitation(ctx context.Context, id uuid.UUID) (Invitation, error)
+	ListInvitations(ctx context.Context, limit int64) ([]ListInvitationsRow, error)
 	CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error)
 	GetSessionByTokenHash(ctx context.Context, tokenHash string) (Session, error)
 	RevokeSession(ctx context.Context, id uuid.UUID) (Session, error)
