@@ -422,8 +422,10 @@ func sessionTokenFromRequest(r *http.Request) string {
 	return extractCookieToken(r)
 }
 
+// normalizeEmail keeps the HTTP layer and the operator CLI on one rule: the
+// schema only accepts e-mails that are already lower(btrim(email)).
 func normalizeEmail(email string) string {
-	return strings.ToLower(strings.TrimSpace(email))
+	return auth.NormalizeEmail(email)
 }
 
 func requestClient(client string) string {
