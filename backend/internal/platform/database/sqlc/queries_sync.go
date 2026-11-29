@@ -2,6 +2,7 @@ package sqlc
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/google/uuid"
 )
@@ -23,6 +24,26 @@ func (q *Queries) UpsertUserSyncState(ctx context.Context, userID uuid.UUID) (Us
 		return UserSyncState{}, notFoundIfNoRows(err)
 	}
 	return i, nil
+}
+
+// EnsureUserSyncState creates the per-user sequence row if it is missing.
+//
+// GetOrCreateUserSyncState below locks the row with FOR UPDATE, and a row lock
+// only serializes concurrent transactions once the row actually exists: two
+// first-time pushes for the same user would both find no row, take nothing but a
+// key-share on the index, and then race inside NextSeq. Ensuring the row exists
+// before locking it makes the lock effective for the very first push as well.
+const ensureUserSyncStateSQL = `-- name: EnsureUserSyncState :exec
+INSERT INTO user_sync_state (user_id, last_seq)
+VALUES ($1, 0)
+ON CONFLICT (user_id) DO NOTHING`
+
+func (q *Queries) EnsureUserSyncState(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, ensureUserSyncStateSQL, userID)
+	if err != nil {
+		return fmt.Errorf("ensure user sync state: %w", err)
+	}
+	return nil
 }
 
 const getOrCreateUserSyncStateSQL = `-- name: GetOrCreateUserSyncState :one

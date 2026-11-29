@@ -4,6 +4,14 @@ VALUES ($1, 0)
 ON CONFLICT (user_id) DO UPDATE SET last_seq = 0
 RETURNING *;
 
+-- name: EnsureUserSyncState :exec
+-- Idempotent creation of the per-user sequence row. The lock in
+-- GetOrCreateUserSyncState is a row lock: it can only serialize pushes once the
+-- row exists, so the row has to be created before it is locked.
+INSERT INTO user_sync_state (user_id, last_seq)
+VALUES ($1, 0)
+ON CONFLICT (user_id) DO NOTHING;
+
 -- name: GetOrCreateUserSyncState :one
 SELECT * FROM user_sync_state
 WHERE user_id = $1
@@ -19,7 +27,7 @@ ON CONFLICT (user_id) DO UPDATE
 SET last_seq = user_sync_state.last_seq + 1
 RETURNING last_seq AS seq;
 
--- name: CreateSyncChange :_, as
+-- name: CreateSyncChange :exec
 INSERT INTO sync_changes (
     user_id, seq, entity, entity_id, operation, entity_version, payload, changed_at
 ) VALUES (
@@ -32,7 +40,7 @@ WHERE user_id = $1 AND seq > $2
 ORDER BY seq ASC
 LIMIT $3 + 1;
 
--- name: CreateProcessedMutation :_, as
+-- name: CreateProcessedMutation :exec
 INSERT INTO processed_mutations (
     user_id, mutation_id, request_hash, entity, entity_id, result
 ) VALUES (

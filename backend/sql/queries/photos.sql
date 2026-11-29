@@ -1,9 +1,9 @@
 -- name: CreatePhoto :one
 INSERT INTO item_photos (
     id, item_id, user_id, sort_order, status, object_key, thumbnail_key,
-    mime_type, size_bytes, width, height, version
+    mime_type, size_bytes, width, height, content_hash, version
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
 )
 RETURNING *;
 
@@ -27,9 +27,11 @@ SET
     size_bytes = COALESCE($7, size_bytes),
     width = COALESCE($8, width),
     height = COALESCE($9, height),
+    content_hash = COALESCE($10, content_hash),
+    processing_error = COALESCE($11, processing_error),
     version = version + 1,
     updated_at = now()
-WHERE id = $1 AND user_id = $2 AND version = $10
+WHERE id = $1 AND user_id = $2 AND version = $12
 RETURNING *;
 
 -- name: SoftDeletePhoto :one

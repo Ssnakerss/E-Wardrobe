@@ -74,6 +74,7 @@ type Querier interface {
 
 	// Sync
 	UpsertUserSyncState(ctx context.Context, userID uuid.UUID) (UserSyncState, error)
+	EnsureUserSyncState(ctx context.Context, userID uuid.UUID) error
 	GetOrCreateUserSyncState(ctx context.Context, userID uuid.UUID) (UserSyncState, error)
 	NextSeq(ctx context.Context, userID uuid.UUID) (int64, error)
 	CreateSyncChange(ctx context.Context, arg CreateSyncChangeParams) error
@@ -127,12 +128,12 @@ type Session struct {
 
 // RecoveryToken represents a row from account_recovery_tokens table.
 type RecoveryToken struct {
-	ID         uuid.UUID
-	UserID     uuid.UUID
-	TokenHash  string
-	ExpiresAt  time.Time
-	UsedAt     sql.NullTime
-	CreatedAt  time.Time
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	TokenHash string
+	ExpiresAt time.Time
+	UsedAt    sql.NullTime
+	CreatedAt time.Time
 }
 
 // Category represents a row from categories table.
@@ -152,56 +153,56 @@ type Category struct {
 
 // Item represents a row from items table.
 type Item struct {
-	ID              uuid.UUID
-	UserID          uuid.UUID
-	CategoryID      uuid.UUID
-	Name            string
-	Brand           sql.NullString
-	Description     sql.NullString
-	PurchaseYear    sql.NullInt16
-	PurchasePrice   sql.NullInt64
-	PriceCurrency   sql.NullString
-	PurchasePlace   sql.NullString
-	ConditionRating sql.NullInt16
+	ID               uuid.UUID
+	UserID           uuid.UUID
+	CategoryID       uuid.UUID
+	Name             string
+	Brand            sql.NullString
+	Description      sql.NullString
+	PurchaseYear     sql.NullInt16
+	PurchasePrice    sql.NullInt64
+	PriceCurrency    sql.NullString
+	PurchasePlace    sql.NullString
+	ConditionRating  sql.NullInt16
 	PreferenceRating sql.NullInt16
-	LastWornOn      sql.NullTime
-	StorageLocation sql.NullString
-	Season          sql.NullString
-	Color           sql.NullString
-	Size            sql.NullString
+	LastWornOn       sql.NullTime
+	StorageLocation  sql.NullString
+	Season           sql.NullString
+	Color            sql.NullString
+	Size             sql.NullString
+	Status           string
+	Version          int64
+	ArchivedAt       sql.NullTime
+	DeletedAt        sql.NullTime
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+// Photo represents a row from item_photos table.
+type Photo struct {
+	ID              uuid.UUID
+	ItemID          uuid.UUID
+	UserID          uuid.UUID
+	SortOrder       int32
 	Status          string
+	ObjectKey       sql.NullString
+	ThumbnailKey    sql.NullString
+	MimeType        sql.NullString
+	SizeBytes       sql.NullInt64
+	Width           sql.NullInt32
+	Height          sql.NullInt32
+	ContentHash     sql.NullString
+	ProcessingError sql.NullString
 	Version         int64
-	ArchivedAt      sql.NullTime
 	DeletedAt       sql.NullTime
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 }
 
-// Photo represents a row from item_photos table.
-type Photo struct {
-	ID             uuid.UUID
-	ItemID         uuid.UUID
-	UserID         uuid.UUID
-	SortOrder      int32
-	Status         string
-	ObjectKey      sql.NullString
-	ThumbnailKey   sql.NullString
-	MimeType       sql.NullString
-	SizeBytes      sql.NullInt64
-	Width          sql.NullInt32
-	Height         sql.NullInt32
-	ContentHash    sql.NullString
-	ProcessingError sql.NullString
-	Version        int64
-	DeletedAt      sql.NullTime
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-}
-
 // UserSyncState represents a row from user_sync_state table.
 type UserSyncState struct {
-	UserID   uuid.UUID
-	LastSeq  int64
+	UserID    uuid.UUID
+	LastSeq   int64
 	UpdatedAt time.Time
 }
 
@@ -384,16 +385,16 @@ type UnarchiveItemParams struct {
 }
 
 type ListItemsParams struct {
-	UserID      uuid.UUID
-	CategoryID  *uuid.UUID
-	Query       sql.NullString
-	Status      sql.NullString
-	Season      sql.NullString
-	Condition   sql.NullInt16
-	Preference  sql.NullInt16
-	Archived    bool
-	Limit       int32
-	Offset      int32
+	UserID     uuid.UUID
+	CategoryID *uuid.UUID
+	Query      sql.NullString
+	Status     sql.NullString
+	Season     sql.NullString
+	Condition  sql.NullInt16
+	Preference sql.NullInt16
+	Archived   bool
+	Limit      int32
+	Offset     int32
 }
 
 type CountItemsParams struct {
@@ -422,6 +423,7 @@ type CreatePhotoParams struct {
 	SizeBytes    sql.NullInt64
 	Width        sql.NullInt32
 	Height       sql.NullInt32
+	ContentHash  sql.NullString
 	Version      int64
 }
 
@@ -436,16 +438,18 @@ type GetPhotoByItemParams struct {
 }
 
 type UpdatePhotoParams struct {
-	ID           uuid.UUID
-	UserID       uuid.UUID
-	Status       sql.NullString
-	ObjectKey    sql.NullString
-	ThumbnailKey sql.NullString
-	MimeType     sql.NullString
-	SizeBytes    sql.NullInt64
-	Width        sql.NullInt32
-	Height       sql.NullInt32
-	Version      int64
+	ID              uuid.UUID
+	UserID          uuid.UUID
+	Status          sql.NullString
+	ObjectKey       sql.NullString
+	ThumbnailKey    sql.NullString
+	MimeType        sql.NullString
+	SizeBytes       sql.NullInt64
+	Width           sql.NullInt32
+	Height          sql.NullInt32
+	ContentHash     sql.NullString
+	ProcessingError sql.NullString
+	Version         int64
 }
 
 type SoftDeletePhotoParams struct {
@@ -526,24 +530,6 @@ func (q *Queries) QueryRowContext(ctx context.Context, query string, args ...any
 	return q.db.QueryRowContext(ctx, query, args...)
 }
 
-// --- Stub implementations for Querier interface ---
-// These are placeholders. sqlc will generate real implementations.
-//
-// Identity, categories and sync queries are implemented for real in
-// queries_identity.go, queries_categories.go and queries_sync.go.
-
-func (q *Queries) CreateItem(ctx context.Context, arg CreateItemParams) (Item, error) { return Item{}, ErrNotFound }
-func (q *Queries) GetItem(ctx context.Context, arg GetItemParams) (Item, error) { return Item{}, ErrNotFound }
-func (q *Queries) UpdateItem(ctx context.Context, arg UpdateItemParams) (Item, error) { return Item{}, ErrNotFound }
-func (q *Queries) SoftDeleteItem(ctx context.Context, arg SoftDeleteItemParams) (Item, error) { return Item{}, ErrNotFound }
-func (q *Queries) ArchiveItem(ctx context.Context, arg ArchiveItemParams) (Item, error) { return Item{}, ErrNotFound }
-func (q *Queries) UnarchiveItem(ctx context.Context, arg UnarchiveItemParams) (Item, error) { return Item{}, ErrNotFound }
-func (q *Queries) ListItems(ctx context.Context, arg ListItemsParams) ([]Item, error) { return nil, ErrNotFound }
-func (q *Queries) CountItems(ctx context.Context, arg CountItemsParams) (int64, error) { return 0, ErrNotFound }
-func (q *Queries) ListStorageLocationSuggestions(ctx context.Context, arg ListStorageLocationSuggestionsParams) ([]string, error) { return nil, ErrNotFound }
-func (q *Queries) CreatePhoto(ctx context.Context, arg CreatePhotoParams) (Photo, error) { return Photo{}, ErrNotFound }
-func (q *Queries) GetPhoto(ctx context.Context, arg GetPhotoParams) (Photo, error) { return Photo{}, ErrNotFound }
-func (q *Queries) GetPhotoByItem(ctx context.Context, arg GetPhotoByItemParams) ([]Photo, error) { return nil, ErrNotFound }
-func (q *Queries) UpdatePhoto(ctx context.Context, arg UpdatePhotoParams) (Photo, error) { return Photo{}, ErrNotFound }
-func (q *Queries) SoftDeletePhoto(ctx context.Context, arg SoftDeletePhotoParams) (Photo, error) { return Photo{}, ErrNotFound }
-func (q *Queries) UpdatePhotoSortOrder(ctx context.Context, arg UpdatePhotoSortOrderParams) (Photo, error) { return Photo{}, ErrNotFound }
+// Item and photo queries are implemented for real in queries_items.go and
+// queries_photos.go. They used to be ErrNotFound stubs here, which meant every
+// item and photo read or write failed before a statement reached PostgreSQL.

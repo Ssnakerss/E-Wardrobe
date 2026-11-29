@@ -16,23 +16,26 @@ WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL
 LIMIT 1;
 
 -- name: UpdateItem :one
+-- Every column goes through COALESCE so that an absent field keeps the stored
+-- value. The previous version assigned brand/description/... directly, which
+-- nulled out every field a partial PATCH did not send.
 UPDATE items
 SET
     category_id = COALESCE($3, category_id),
     name = COALESCE($4, name),
-    brand = $5,
-    description = $6,
-    purchase_year = $7,
-    purchase_price = $8,
-    price_currency = $9,
-    purchase_place = $10,
-    condition_rating = $11,
-    preference_rating = $12,
-    last_worn_on = $13,
-    storage_location = $14,
-    season = $15,
-    color = $16,
-    size = $17,
+    brand = COALESCE($5, brand),
+    description = COALESCE($6, description),
+    purchase_year = COALESCE($7, purchase_year),
+    purchase_price = COALESCE($8, purchase_price),
+    price_currency = COALESCE($9, price_currency),
+    purchase_place = COALESCE($10, purchase_place),
+    condition_rating = COALESCE($11, condition_rating),
+    preference_rating = COALESCE($12, preference_rating),
+    last_worn_on = COALESCE($13, last_worn_on),
+    storage_location = COALESCE($14, storage_location),
+    season = COALESCE($15, season),
+    color = COALESCE($16, color),
+    size = COALESCE($17, size),
     status = COALESCE($18, status),
     version = version + 1,
     updated_at = now()
@@ -62,9 +65,7 @@ SELECT * FROM items
 WHERE user_id = $1
   AND deleted_at IS NULL
   AND ($7::boolean IS FALSE OR archived_at IS NULL)
-  AND ($2::uuid IS NULL OR category_id = $2 OR category_id IN (
-      SELECT id FROM categories WHERE user_id = $1 AND deleted_at IS NULL
-  ))
+  AND ($2::uuid IS NULL OR category_id = $2)
   AND ($3::text IS NULL OR
        LOWER(name) LIKE LOWER($3) OR
        LOWER(brand) LIKE LOWER($3) OR
