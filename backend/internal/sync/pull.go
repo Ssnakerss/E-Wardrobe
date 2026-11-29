@@ -14,8 +14,8 @@ import (
 
 // PullSnapshotter provides snapshot data for pull responses.
 type PullSnapshotter struct {
-	catRepo  *categories.Repository
-	itemRepo *items.Repository
+	catRepo   *categories.Repository
+	itemRepo  *items.Repository
 	photoRepo *photos.Repository
 }
 
@@ -91,6 +91,15 @@ func (s *PullSnapshotter) snapshotCategory(ctx context.Context, exec database.Ex
 	}, nil
 }
 
+// putOptional adds a key to the snapshot only when the column holds a value. A
+// NULL column is left out, which is how the same field is absent from a mutation
+// payload, so the client cannot tell the two apart.
+func putOptional[T any](payload map[string]any, key string, value *T) {
+	if value != nil {
+		payload[key] = *value
+	}
+}
+
 // snapshotItem creates a full item snapshot.
 func (s *PullSnapshotter) snapshotItem(ctx context.Context, exec database.Executor, id uuid.UUID) (map[string]any, error) {
 	q := sqlc.NewFromExecutor(exec)
@@ -104,40 +113,22 @@ func (s *PullSnapshotter) snapshotItem(ctx context.Context, exec database.Execut
 	}
 
 	payload := map[string]any{
-		"entity_id":      item.ID,
-		"category_id":    item.CategoryID,
-		"name":           item.Name,
-		"version":        item.Version,
-		"status":         item.Status,
+		"entity_id":   item.ID,
+		"category_id": item.CategoryID,
+		"name":        item.Name,
+		"version":     item.Version,
+		"status":      item.Status,
 	}
 
-	if item.Brand.Valid {
-		payload["brand"] = item.Brand.String
-	}
-	if item.Description.Valid {
-		payload["description"] = item.Description.String
-	}
-	if item.PurchaseYear.Valid {
-		payload["purchase_year"] = item.PurchaseYear.Int16
-	}
-	if item.PurchasePrice.Valid {
-		payload["purchase_price"] = item.PurchasePrice.Int64
-	}
-	if item.PriceCurrency.Valid {
-		payload["price_currency"] = item.PriceCurrency.String
-	}
-	if item.StorageLocation.Valid {
-		payload["storage_location"] = item.StorageLocation.String
-	}
-	if item.Season.Valid {
-		payload["season"] = item.Season.String
-	}
-	if item.Color.Valid {
-		payload["color"] = item.Color.String
-	}
-	if item.Size.Valid {
-		payload["size"] = item.Size.String
-	}
+	putOptional(payload, "brand", item.Brand)
+	putOptional(payload, "description", item.Description)
+	putOptional(payload, "purchase_year", item.PurchaseYear)
+	putOptional(payload, "purchase_price", item.PurchasePrice)
+	putOptional(payload, "price_currency", item.PriceCurrency)
+	putOptional(payload, "storage_location", item.StorageLocation)
+	putOptional(payload, "season", item.Season)
+	putOptional(payload, "color", item.Color)
+	putOptional(payload, "size", item.Size)
 
 	return payload, nil
 }
@@ -155,28 +146,18 @@ func (s *PullSnapshotter) snapshotPhoto(ctx context.Context, exec database.Execu
 	}
 
 	payload := map[string]any{
-		"entity_id": photo.ID,
-		"item_id":   photo.ItemID,
-		"version":   photo.Version,
-		"status":    photo.Status,
+		"entity_id":  photo.ID,
+		"item_id":    photo.ItemID,
+		"version":    photo.Version,
+		"status":     photo.Status,
 		"sort_order": photo.SortOrder,
 	}
 
-	if photo.MimeType.Valid {
-		payload["mime_type"] = photo.MimeType.String
-	}
-	if photo.SizeBytes.Valid {
-		payload["size_bytes"] = photo.SizeBytes.Int64
-	}
-	if photo.Width.Valid {
-		payload["width"] = photo.Width.Int32
-	}
-	if photo.Height.Valid {
-		payload["height"] = photo.Height.Int32
-	}
-	if photo.ContentHash.Valid {
-		payload["content_hash"] = photo.ContentHash.String
-	}
+	putOptional(payload, "mime_type", photo.MimeType)
+	putOptional(payload, "size_bytes", photo.SizeBytes)
+	putOptional(payload, "width", photo.Width)
+	putOptional(payload, "height", photo.Height)
+	putOptional(payload, "content_hash", photo.ContentHash)
 
 	return payload, nil
 }

@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -84,18 +83,13 @@ func CreateSession(ctx context.Context, q sqlc.Querier, userID uuid.UUID, client
 	// sessions.csrf_token (or a hash-based synchronizer pattern) is tracked as a
 	// follow-up.
 
-	var deviceNameSQL sql.NullString
-	if deviceName != nil {
-		deviceNameSQL = sql.NullString{String: *deviceName, Valid: true}
-	}
-
 	s, err := q.CreateSession(ctx, sqlc.CreateSessionParams{
 		ID:            uuid.New(),
 		UserID:        userID,
 		TokenHash:     tokenHash,
-		CSRFTokenHash: csrfToken,
+		CsrfTokenHash: csrfToken,
 		Client:        client,
-		DeviceName:    deviceNameSQL,
+		DeviceName:    deviceName,
 		ExpiresAt:     time.Now().Add(ttl),
 	})
 	if err != nil {
@@ -106,9 +100,9 @@ func CreateSession(ctx context.Context, q sqlc.Querier, userID uuid.UUID, client
 		ID:         s.ID,
 		UserID:     s.UserID,
 		Client:     s.Client,
-		DeviceName: nullableStringFromSQL(s.DeviceName),
+		DeviceName: s.DeviceName,
 		ExpiresAt:  s.ExpiresAt,
-		LastUsed:   nullableTimeFromSQL(s.LastUsed),
+		LastUsed:   s.LastUsedAt,
 		Token:      token,
 		CSRFToken:  csrfToken,
 	}, nil
@@ -130,10 +124,10 @@ func GetSession(ctx context.Context, q sqlc.Querier, token string) (*Session, er
 		ID:         s.ID,
 		UserID:     s.UserID,
 		Client:     s.Client,
-		DeviceName: nullableStringFromSQL(s.DeviceName),
+		DeviceName: s.DeviceName,
 		ExpiresAt:  s.ExpiresAt,
-		LastUsed:   nullableTimeFromSQL(s.LastUsed),
-		CSRFToken:  s.CSRFTokenHash,
+		LastUsed:   s.LastUsedAt,
+		CSRFToken:  s.CsrfTokenHash,
 	}, nil
 }
 
@@ -168,18 +162,4 @@ func GetUserIDFromSession(ctx context.Context, q sqlc.Querier, token string) (uu
 func GetUserIDFromSessionPool(ctx context.Context, pool *database.Pool, token string) (uuid.UUID, error) {
 	q := sqlc.New(pool)
 	return GetUserIDFromSession(ctx, q, token)
-}
-
-func nullableStringFromSQL(s sql.NullString) *string {
-	if !s.Valid {
-		return nil
-	}
-	return &s.String
-}
-
-func nullableTimeFromSQL(t sql.NullTime) *time.Time {
-	if !t.Valid {
-		return nil
-	}
-	return &t.Time
 }

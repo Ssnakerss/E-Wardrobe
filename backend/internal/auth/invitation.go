@@ -2,7 +2,6 @@ package auth
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -41,15 +40,10 @@ func CreateInvitation(ctx context.Context, q sqlc.Querier, email *string, ttl ti
 
 	tokenHash := HashToken(token)
 
-	var emailSQL sql.NullString
-	if email != nil {
-		emailSQL = sql.NullString{String: *email, Valid: true}
-	}
-
 	invite, err := q.CreateInvitation(ctx, sqlc.CreateInvitationParams{
 		ID:        uuid.New(),
 		TokenHash: tokenHash,
-		Email:     emailSQL,
+		Email:     email,
 		ExpiresAt: time.Now().Add(ttl),
 	})
 	if err != nil {
@@ -74,10 +68,10 @@ func ValidateInvitation(ctx context.Context, q sqlc.Querier, token string) (*Inv
 		return nil, fmt.Errorf("get invitation: %w", err)
 	}
 
-	if invite.RevokedAt.Valid {
+	if invite.RevokedAt != nil {
 		return nil, ErrInvitationRevoked
 	}
-	if invite.UsedAt.Valid {
+	if invite.UsedAt != nil {
 		return nil, ErrInvitationUsed
 	}
 	if time.Now().After(invite.ExpiresAt) {
@@ -91,7 +85,7 @@ func ValidateInvitation(ctx context.Context, q sqlc.Querier, token string) (*Inv
 func MarkInvitationUsed(ctx context.Context, q sqlc.Querier, inviteID uuid.UUID, userID uuid.UUID) error {
 	_, err := q.MarkInvitationUsed(ctx, sqlc.MarkInvitationUsedParams{
 		ID:           inviteID,
-		UsedByUserID: userID,
+		UsedByUserID: &userID,
 	})
 	if err != nil {
 		if err == sqlc.ErrNotFound {
@@ -117,9 +111,9 @@ func RevokeInvitation(ctx context.Context, q sqlc.Querier, inviteID uuid.UUID) e
 func toInvitation(i sqlc.Invitation) *Invitation {
 	return &Invitation{
 		ID:        i.ID,
-		Email:     nullableStringFromSQL(i.Email),
+		Email:     i.Email,
 		ExpiresAt: i.ExpiresAt,
-		UsedAt:    nullableTimeFromSQL(i.UsedAt),
-		RevokedAt: nullableTimeFromSQL(i.RevokedAt),
+		UsedAt:    i.UsedAt,
+		RevokedAt: i.RevokedAt,
 	}
 }

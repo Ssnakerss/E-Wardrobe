@@ -2,9 +2,7 @@ package categories
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
-	"time"
 
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database"
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database/sqlc"
@@ -21,25 +19,16 @@ func NewRepository(pool *database.Pool) *Repository {
 	return &Repository{pool: pool}
 }
 
-// Create inserts a new category.
+// Create inserts a new category. Nullable columns travel as the domain pointers,
+// which the generated code maps to SQL NULL.
 func (r *Repository) Create(ctx context.Context, exec database.Executor, cat Category) (Category, error) {
 	q := sqlc.NewFromExecutor(exec)
-
-	var parentIDSQL *uuid.UUID
-	if cat.ParentID != nil {
-		parentIDSQL = cat.ParentID
-	}
-
-	var templateKeySQL sql.NullString
-	if cat.TemplateKey != nil {
-		templateKeySQL = sql.NullString{String: *cat.TemplateKey, Valid: true}
-	}
 
 	c, err := q.UpsertCategory(ctx, sqlc.UpsertCategoryParams{
 		ID:          cat.ID,
 		UserID:      cat.UserID,
-		ParentID:    parentIDSQL,
-		TemplateKey: templateKeySQL,
+		ParentID:    cat.ParentID,
+		TemplateKey: cat.TemplateKey,
 		Name:        cat.Name,
 		SortOrder:   cat.SortOrder,
 		Version:     cat.Version,
@@ -84,33 +73,23 @@ func (r *Repository) List(ctx context.Context, exec database.Executor, userID uu
 }
 
 // Update updates a category.
+//
+// A nil pointer in the patch means "absent" and arrives as SQL NULL, which the
+// COALESCE in UpdateCategory reads as "keep the stored value". That is also why
+// name and sort_order are pointers in the generated parameters even though the
+// columns are NOT NULL: they carry absence, not a nullable column.
 func (r *Repository) Update(ctx context.Context, exec database.Executor, patch CategoryPatch) (Category, error) {
 	q := sqlc.NewFromExecutor(exec)
 
-	var parentIDSQL *uuid.UUID
-	if patch.ParentID != nil {
-		parentIDSQL = patch.ParentID
-	}
-
-	var nameSQL *string
-	if patch.Name != nil {
-		nameSQL = patch.Name
-	}
-
-	var sortOrderSQL *int32
-	if patch.SortOrder != nil {
-		sortOrderSQL = patch.SortOrder
-	}
-
-	var templateKeySQL sql.NullString
 	c, err := q.UpdateCategory(ctx, sqlc.UpdateCategoryParams{
-		ID:          patch.ID,
-		UserID:      patch.UserID,
-		ParentID:    parentIDSQL,
-		TemplateKey: templateKeySQL,
-		Name:        nullableStringToSQL(nameSQL),
-		SortOrder:   nullableInt32ToSQL(sortOrderSQL),
-		Version:     patch.BaseVersion,
+		ID:       patch.ID,
+		UserID:   patch.UserID,
+		ParentID: patch.ParentID,
+		// TemplateKey is deliberately left nil: a patch never moves a category
+		// between templates, and nil keeps whatever the row already stores.
+		Name:      patch.Name,
+		SortOrder: patch.SortOrder,
+		Version:   patch.BaseVersion,
 	})
 	if err != nil {
 		return Category{}, fmt.Errorf("update category: %w", err)
@@ -165,7 +144,7 @@ func (r *Repository) CountChildCategories(ctx context.Context, exec database.Exe
 	q := sqlc.NewFromExecutor(exec)
 
 	count, err := q.CountChildCategories(ctx, sqlc.CountChildCategoriesParams{
-		ParentID: parentID,
+		ParentID: &parentID,
 		UserID:   userID,
 	})
 	if err != nil {
@@ -175,46 +154,20 @@ func (r *Repository) CountChildCategories(ctx context.Context, exec database.Exe
 	return count, nil
 }
 
+// toCategory converts sqlc.Category to domain Category. The generated model uses
+// pointers for nullable columns, which is what the domain type stores.
 func toCategory(c sqlc.Category) Category {
 	return Category{
 		ID:          c.ID,
 		UserID:      c.UserID,
 		ParentID:    c.ParentID,
-		TemplateKey: nullableStringFromSQL(c.TemplateKey),
+		TemplateKey: c.TemplateKey,
 		Name:        c.Name,
 		SortOrder:   c.SortOrder,
 		Version:     c.Version,
-		ArchivedAt:  nullableTimeFromSQL(c.ArchivedAt),
-		DeletedAt:   nullableTimeFromSQL(c.DeletedAt),
+		ArchivedAt:  c.ArchivedAt,
+		DeletedAt:   c.DeletedAt,
 		CreatedAt:   c.CreatedAt,
 		UpdatedAt:   c.UpdatedAt,
 	}
-}
-
-func nullableStringFromSQL(s sql.NullString) *string {
-	if !s.Valid {
-		return nil
-	}
-	return &s.String
-}
-
-func nullableTimeFromSQL(t sql.NullTime) *time.Time {
-	if !t.Valid {
-		return nil
-	}
-	return &t.Time
-}
-
-func nullableStringToSQL(s *string) sql.NullString {
-	if s == nil {
-		return sql.NullString{}
-	}
-	return sql.NullString{String: *s, Valid: true}
-}
-
-func nullableInt32ToSQL(i *int32) sql.NullInt32 {
-	if i == nil {
-		return sql.NullInt32{}
-	}
-	return sql.NullInt32{Int32: *i, Valid: true}
 }

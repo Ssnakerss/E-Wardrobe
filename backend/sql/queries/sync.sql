@@ -35,10 +35,13 @@ INSERT INTO sync_changes (
 );
 
 -- name: ListSyncChanges :many
+-- One row more than the page: the pull path uses the extra row to say whether
+-- another page exists. The arguments are named so the generated parameter struct
+-- says what each one is, and the cast to bigint keeps the arithmetic in SQL.
 SELECT * FROM sync_changes
-WHERE user_id = $1 AND seq > $2
+WHERE user_id = sqlc.arg(user_id) AND seq > sqlc.arg(since)
 ORDER BY seq ASC
-LIMIT $3 + 1;
+LIMIT sqlc.arg(page_size)::bigint + 1;
 
 -- name: CreateProcessedMutation :exec
 INSERT INTO processed_mutations (

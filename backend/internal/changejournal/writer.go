@@ -64,9 +64,9 @@ func (w *Writer) PullChanges(ctx context.Context, userID uuid.UUID, since int64,
 	q := sqlc.New(w.db)
 
 	changes, err := q.ListSyncChanges(ctx, sqlc.ListSyncChangesParams{
-		UserID: userID,
-		Since:  since,
-		Limit:  limit,
+		UserID:   userID,
+		Since:    since,
+		PageSize: int64(limit),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list sync changes: %w", err)
