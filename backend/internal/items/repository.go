@@ -134,7 +134,11 @@ func (r *Repository) GetByID(ctx context.Context, exec database.Executor, id, us
 }
 
 // Update updates an item with version check.
-func (r *Repository) Update(ctx context.Context, exec database.Executor, patch ItemPatch) (Item, error) {
+//
+// userID is a separate parameter rather than a field of the patch: the owner of
+// the row is never taken from the payload being written, and the patch carries
+// only the entity id. Passing patch.ID here made every UPDATE match zero rows.
+func (r *Repository) Update(ctx context.Context, exec database.Executor, userID uuid.UUID, patch ItemPatch) (Item, error) {
 	q := sqlc.NewFromExecutor(exec)
 
 	var categoryIDSQL *uuid.UUID
@@ -219,7 +223,7 @@ func (r *Repository) Update(ctx context.Context, exec database.Executor, patch I
 
 	i, err := q.UpdateItem(ctx, sqlc.UpdateItemParams{
 		ID:               patch.ID,
-		UserID:           patch.ID,
+		UserID:           userID,
 		CategoryID:       categoryIDSQL,
 		Name:             nameSQL,
 		Brand:            brandSQL,

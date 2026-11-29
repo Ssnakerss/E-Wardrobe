@@ -3,7 +3,7 @@ package items
 import (
 	"context"
 	"fmt"
-	"time"
+	"strings"
 
 	"github.com/Ssnakerss/E-Wardrobe/internal/changejournal"
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database"
@@ -11,132 +11,95 @@ import (
 	"github.com/google/uuid"
 )
 
+// The appliers in this file turn a synced mutation into a domain call. They do not
+// touch the repository or the journal directly: the service is the only writer of a
+// wardrobe row and of its journal record, so a synced change goes through exactly
+// the same ownership check, validation, version guard and journal write as a REST
+// request. Keeping that single path is what makes the journal trustworthy.
+//
+// Payload values arrive as decoded JSON, so every read goes through the
+// changejournal.Payload* helpers. A direct type assertion against uuid.UUID or
+// int64 never matches a JSON value, and it fails quietly with the zero value.
+
 // ApplyCreate applies a create mutation from the sync protocol.
 func ApplyCreate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change, svc *Service) error {
 	payload := mutation.Payload
 	if payload == nil {
-		return fmt.Errorf("empty payload")
+		return fmt.Errorf("item create for %s: payload is required", mutation.EntityID)
 	}
 
-	// Extract fields from payload
-	name, _ := payload["name"].(string)
-	if name == "" {
-		return fmt.Errorf("missing required field: name")
+	// The client generates the identity of an offline create, and that id is the
+	// entity_id of the mutation. Passing it to the service keeps one identity on
+	// every device and makes a retried mutation land on the same row instead of
+	// creating a second one.
+	entityID, ok := changejournal.PayloadUUID(payload, "entity_id")
+	if !ok {
+		entityID = mutation.EntityID
+	}
+	if entityID == uuid.Nil {
+		return fmt.Errorf("item create: entity_id is required")
 	}
 
-	categoryID, _ := payload["category_id"].(uuid.UUID)
-
-	brand, _ := payload["brand"].(string)
-	var brandPtr *string
-	if brand != "" {
-		brandPtr = &brand
+	name, ok := changejournal.PayloadString(payload, "name")
+	if !ok || strings.TrimSpace(name) == "" {
+		return fmt.Errorf("item create: name is required")
 	}
 
-	description, _ := payload["description"].(string)
-	var descriptionPtr *string
-	if description != "" {
-		descriptionPtr = &description
-	}
-
-	purchaseYear, ok := payload["purchase_year"].(float64)
-	var purchaseYearPtr *int16
-	if ok {
-		v := int16(purchaseYear)
-		purchaseYearPtr = &v
-	}
-
-	purchasePrice, ok := payload["purchase_price"].(float64)
-	var purchasePricePtr *int64
-	if ok {
-		v := int64(purchasePrice)
-		purchasePricePtr = &v
-	}
-
-	priceCurrency, _ := payload["price_currency"].(string)
-	var priceCurrencyPtr *string
-	if priceCurrency != "" {
-		priceCurrencyPtr = &priceCurrency
-	}
-
-	purchasePlace, _ := payload["purchase_place"].(string)
-	var purchasePlacePtr *string
-	if purchasePlace != "" {
-		purchasePlacePtr = &purchasePlace
-	}
-
-	conditionRating, ok := payload["condition_rating"].(float64)
-	var conditionRatingPtr *int16
-	if ok {
-		v := int16(conditionRating)
-		conditionRatingPtr = &v
-	}
-
-	preferenceRating, ok := payload["preference_rating"].(float64)
-	var preferenceRatingPtr *int16
-	if ok {
-		v := int16(preferenceRating)
-		preferenceRatingPtr = &v
-	}
-
-	// Parse last_worn_on
-	var lastWornOnPtr *time.Time
-	if lwo, ok := payload["last_worn_on"].(string); ok && lwo != "" {
-		t, err := time.Parse("2006-01-02", lwo)
-		if err == nil {
-			lastWornOnPtr = &t
-		}
-	}
-
-	storageLocation, _ := payload["storage_location"].(string)
-	var storageLocationPtr *string
-	if storageLocation != "" {
-		storageLocationPtr = &storageLocation
-	}
-
-	season, _ := payload["season"].(string)
-	var seasonPtr *string
-	if season != "" {
-		seasonPtr = &season
-	}
-
-	color, _ := payload["color"].(string)
-	var colorPtr *string
-	if color != "" {
-		colorPtr = &color
-	}
-
-	size, _ := payload["size"].(string)
-	var sizePtr *string
-	if size != "" {
-		sizePtr = &size
-	}
-
-	status, _ := payload["status"].(string)
-	if status == "" {
-		status = "in_use"
+	categoryID, ok := changejournal.PayloadUUID(payload, "category_id")
+	if !ok {
+		return fmt.Errorf("item create: category_id refers to a category that was not found")
 	}
 
 	input := ItemInput{
-		CategoryID:       categoryID,
-		Name:             name,
-		Brand:            brandPtr,
-		Description:      descriptionPtr,
-		PurchaseYear:     purchaseYearPtr,
-		PurchasePrice:    purchasePricePtr,
-		PriceCurrency:    priceCurrencyPtr,
-		PurchasePlace:    purchasePlacePtr,
-		ConditionRating:  conditionRatingPtr,
-		PreferenceRating: preferenceRatingPtr,
-		LastWornOn:       lastWornOnPtr,
-		StorageLocation:  storageLocationPtr,
-		Season:           seasonPtr,
-		Color:            colorPtr,
-		Size:             sizePtr,
-		Status:           status,
+		ID:         &entityID,
+		CategoryID: categoryID,
+		Name:       name,
 	}
 
-	_, err := svc.Create(ctx, tx, userID, input)
-	if err != nil {
+	if brand, ok := changejournal.PayloadString(payload, "brand"); ok && brand != "" {
+		input.Brand = &brand
+	}
+	if description, ok := changejournal.PayloadString(payload, "description"); ok && description != "" {
+		input.Description = &description
+	}
+	if purchaseYear, ok := changejournal.PayloadInt16(payload, "purchase_year"); ok {
+		input.PurchaseYear = &purchaseYear
+	}
+	if purchasePrice, ok := changejournal.PayloadInt64(payload, "purchase_price"); ok {
+		input.PurchasePrice = &purchasePrice
+	}
+	if priceCurrency, ok := changejournal.PayloadString(payload, "price_currency"); ok && priceCurrency != "" {
+		input.PriceCurrency = &priceCurrency
+	}
+	if purchasePlace, ok := changejournal.PayloadString(payload, "purchase_place"); ok && purchasePlace != "" {
+		input.PurchasePlace = &purchasePlace
+	}
+	if conditionRating, ok := changejournal.PayloadInt16(payload, "condition_rating"); ok {
+		input.ConditionRating = &conditionRating
+	}
+	if preferenceRating, ok := changejournal.PayloadInt16(payload, "preference_rating"); ok {
+		input.PreferenceRating = &preferenceRating
+	}
+	if lastWornOn, ok := changejournal.PayloadDate(payload, "last_worn_on"); ok {
+		input.LastWornOn = &lastWornOn
+	}
+	if storageLocation, ok := changejournal.PayloadString(payload, "storage_location"); ok && storageLocation != "" {
+		input.StorageLocation = &storageLocation
+	}
+	if season, ok := changejournal.PayloadString(payload, "season"); ok && season != "" {
+		input.Season = &season
+	}
+	if color, ok := changejournal.PayloadString(payload, "color"); ok && color != "" {
+		input.Color = &color
+	}
+	if size, ok := changejournal.PayloadString(payload, "size"); ok && size != "" {
+		input.Size = &size
+	}
+	if status, ok := changejournal.PayloadString(payload, "status"); ok && status != "" {
+		input.Status = status
+	}
+
+	if _, err := svc.Create(ctx, tx, userID, input); err != nil {
 		return fmt.Errorf("apply create: %w", err)
 	}
 
@@ -147,79 +110,71 @@ func ApplyCreate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation
 func ApplyUpdate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change, svc *Service) error {
 	payload := mutation.Payload
 	if payload == nil {
-		return fmt.Errorf("empty payload")
+		return fmt.Errorf("item update for %s: payload is required", mutation.EntityID)
 	}
 
-	entityID, _ := payload["entity_id"].(uuid.UUID)
-	if entityID == uuid.Nil {
+	entityID, ok := changejournal.PayloadUUID(payload, "entity_id")
+	if !ok {
 		entityID = mutation.EntityID
 	}
-
-	// Extract base_version from payload or use EntityVersion
-	baseVersion := int64(0)
-	if bv, ok := payload["base_version"].(float64); ok {
-		baseVersion = int64(bv)
-	} else if mutation.EntityVersion > 0 {
-		baseVersion = mutation.EntityVersion - 1
+	if entityID == uuid.Nil {
+		return fmt.Errorf("item update: entity_id is required")
 	}
 
-	// Build patch from payload
 	var patch ItemPatch
 	patch.ID = entityID
-	patch.BaseVersion = baseVersion
+	patch.BaseVersion = changejournal.BaseVersion(payload, mutation.EntityVersion)
 
-	if name, ok := payload["name"].(string); ok {
+	if name, ok := changejournal.PayloadString(payload, "name"); ok {
 		patch.Name = &name
 	}
-	if categoryID, ok := payload["category_id"].(uuid.UUID); ok {
+	if categoryID, ok := changejournal.PayloadUUID(payload, "category_id"); ok {
 		patch.CategoryID = &categoryID
 	}
-	if brand, ok := payload["brand"].(string); ok {
+	if brand, ok := changejournal.PayloadString(payload, "brand"); ok {
 		patch.Brand = &brand
 	}
-	if description, ok := payload["description"].(string); ok {
+	if description, ok := changejournal.PayloadString(payload, "description"); ok {
 		patch.Description = &description
 	}
-	if purchaseYear, ok := payload["purchase_year"].(float64); ok {
-		v := int16(purchaseYear)
-		patch.PurchaseYear = &v
+	if purchaseYear, ok := changejournal.PayloadInt16(payload, "purchase_year"); ok {
+		patch.PurchaseYear = &purchaseYear
 	}
-	if purchasePrice, ok := payload["purchase_price"].(float64); ok {
-		v := int64(purchasePrice)
-		patch.PurchasePrice = &v
+	if purchasePrice, ok := changejournal.PayloadInt64(payload, "purchase_price"); ok {
+		patch.PurchasePrice = &purchasePrice
 	}
-	if priceCurrency, ok := payload["price_currency"].(string); ok {
+	if priceCurrency, ok := changejournal.PayloadString(payload, "price_currency"); ok {
 		patch.PriceCurrency = &priceCurrency
 	}
-	if purchasePlace, ok := payload["purchase_place"].(string); ok {
+	if purchasePlace, ok := changejournal.PayloadString(payload, "purchase_place"); ok {
 		patch.PurchasePlace = &purchasePlace
 	}
-	if conditionRating, ok := payload["condition_rating"].(float64); ok {
-		v := int16(conditionRating)
-		patch.ConditionRating = &v
+	if conditionRating, ok := changejournal.PayloadInt16(payload, "condition_rating"); ok {
+		patch.ConditionRating = &conditionRating
 	}
-	if preferenceRating, ok := payload["preference_rating"].(float64); ok {
-		v := int16(preferenceRating)
-		patch.PreferenceRating = &v
+	if preferenceRating, ok := changejournal.PayloadInt16(payload, "preference_rating"); ok {
+		patch.PreferenceRating = &preferenceRating
 	}
-	if season, ok := payload["season"].(string); ok {
+	if lastWornOn, ok := changejournal.PayloadDate(payload, "last_worn_on"); ok {
+		patch.LastWornOn = &lastWornOn
+	}
+	if season, ok := changejournal.PayloadString(payload, "season"); ok {
 		patch.Season = &season
 	}
-	if color, ok := payload["color"].(string); ok {
+	if color, ok := changejournal.PayloadString(payload, "color"); ok {
 		patch.Color = &color
 	}
-	if size, ok := payload["size"].(string); ok {
+	if size, ok := changejournal.PayloadString(payload, "size"); ok {
 		patch.Size = &size
 	}
-	if status, ok := payload["status"].(string); ok {
+	if status, ok := changejournal.PayloadString(payload, "status"); ok {
 		patch.Status = &status
 	}
-	if storageLocation, ok := payload["storage_location"].(string); ok {
+	if storageLocation, ok := changejournal.PayloadString(payload, "storage_location"); ok {
 		patch.StorageLocation = &storageLocation
 	}
 
-	_, err := svc.Update(ctx, tx, userID, patch)
-	if err != nil {
+	if _, err := svc.Update(ctx, tx, userID, patch); err != nil {
 		return fmt.Errorf("apply update: %w", err)
 	}
 
@@ -227,23 +182,15 @@ func ApplyUpdate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation
 }
 
 // ApplyDelete applies a delete mutation from the sync protocol.
+//
+// The version the delete is guarded on comes from base_version, never from
+// EntityVersion: the sync layer sends EntityVersion = base_version + 1, so guarding
+// on EntityVersion aimed at a version the row never had. The service reads the row
+// itself, so the ownership check is not repeated here.
 func ApplyDelete(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change, svc *Service) error {
-	// Verify ownership
-	_, err := svc.GetByID(ctx, tx, mutation.EntityID, userID)
-	if err != nil {
-		return fmt.Errorf("item not found or not owned: %w", err)
-	}
+	version := changejournal.BaseVersion(mutation.Payload, mutation.EntityVersion)
 
-	// Get current version from payload or use EntityVersion
-	version := int64(1)
-	if v, ok := mutation.Payload["version"].(float64); ok {
-		version = int64(v)
-	} else if mutation.EntityVersion > 0 {
-		version = mutation.EntityVersion
-	}
-
-	err = svc.SoftDelete(ctx, tx, mutation.EntityID, userID, version)
-	if err != nil {
+	if err := svc.SoftDelete(ctx, tx, mutation.EntityID, userID, version); err != nil {
 		return fmt.Errorf("apply delete: %w", err)
 	}
 
@@ -252,15 +199,9 @@ func ApplyDelete(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation
 
 // ApplyArchive applies an archive mutation from the sync protocol.
 func ApplyArchive(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change, svc *Service) error {
-	version := int64(1)
-	if v, ok := mutation.Payload["version"].(float64); ok {
-		version = int64(v)
-	} else if mutation.EntityVersion > 0 {
-		version = mutation.EntityVersion
-	}
+	version := changejournal.BaseVersion(mutation.Payload, mutation.EntityVersion)
 
-	_, err := svc.Archive(ctx, tx, mutation.EntityID, userID, version)
-	if err != nil {
+	if _, err := svc.Archive(ctx, tx, mutation.EntityID, userID, version); err != nil {
 		return fmt.Errorf("apply archive: %w", err)
 	}
 
@@ -269,15 +210,9 @@ func ApplyArchive(ctx context.Context, tx database.Tx, userID uuid.UUID, mutatio
 
 // ApplyUnarchive applies an unarchive mutation from the sync protocol.
 func ApplyUnarchive(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change, svc *Service) error {
-	version := int64(1)
-	if v, ok := mutation.Payload["version"].(float64); ok {
-		version = int64(v)
-	} else if mutation.EntityVersion > 0 {
-		version = mutation.EntityVersion
-	}
+	version := changejournal.BaseVersion(mutation.Payload, mutation.EntityVersion)
 
-	_, err := svc.Unarchive(ctx, tx, mutation.EntityID, userID, version)
-	if err != nil {
+	if _, err := svc.Unarchive(ctx, tx, mutation.EntityID, userID, version); err != nil {
 		return fmt.Errorf("apply unarchive: %w", err)
 	}
 
@@ -287,23 +222,23 @@ func ApplyUnarchive(ctx context.Context, tx database.Tx, userID uuid.UUID, mutat
 // SnapshotItem creates a full snapshot of an item for sync.
 func SnapshotItem(item Item) map[string]any {
 	payload := map[string]any{
-		"entity_id":      item.ID,
-		"category_id":    item.CategoryID,
-		"name":           item.Name,
-		"brand":          item.Brand,
-		"description":    item.Description,
-		"purchase_year":  item.PurchaseYear,
-		"purchase_price": item.PurchasePrice,
-		"price_currency": item.PriceCurrency,
-		"purchase_place": item.PurchasePlace,
-		"condition_rating": item.ConditionRating,
+		"entity_id":         item.ID,
+		"category_id":       item.CategoryID,
+		"name":              item.Name,
+		"brand":             item.Brand,
+		"description":       item.Description,
+		"purchase_year":     item.PurchaseYear,
+		"purchase_price":    item.PurchasePrice,
+		"price_currency":    item.PriceCurrency,
+		"purchase_place":    item.PurchasePlace,
+		"condition_rating":  item.ConditionRating,
 		"preference_rating": item.PreferenceRating,
-		"storage_location": item.StorageLocation,
-		"season":         item.Season,
-		"color":          item.Color,
-		"size":           item.Size,
-		"status":         item.Status,
-		"version":        item.Version,
+		"storage_location":  item.StorageLocation,
+		"season":            item.Season,
+		"color":             item.Color,
+		"size":              item.Size,
+		"status":            item.Status,
+		"version":           item.Version,
 	}
 
 	if item.LastWornOn != nil {
@@ -318,7 +253,11 @@ func GetItemForSync(ctx context.Context, tx database.Tx, repo *Repository, id, u
 	return repo.GetByID(ctx, tx, id, userID)
 }
 
-// CheckProcessedMutation checks if a mutation has already been processed.
+// CheckProcessedMutation reports whether a mutation was already applied.
+//
+// The push handler does this bookkeeping itself inside the mutation transaction;
+// these two helpers exist for other transports that want the same idempotency
+// record, and they must store the same request_hash the replay comparison reads.
 func CheckProcessedMutation(ctx context.Context, tx database.Tx, mutationID uuid.UUID, userID uuid.UUID) (bool, error) {
 	q := sqlc.NewFromTx(tx)
 
@@ -336,13 +275,17 @@ func CheckProcessedMutation(ctx context.Context, tx database.Tx, mutationID uuid
 	return true, nil
 }
 
-// RecordProcessedMutation marks a mutation as processed.
-func RecordProcessedMutation(ctx context.Context, tx database.Tx, mutationID uuid.UUID, userID uuid.UUID, entity string, entityID uuid.UUID, result map[string]any) error {
+// RecordProcessedMutation marks a mutation as processed, together with the hash of
+// the payload it was applied from. The hash is a parameter on purpose: a record
+// written without it can never match a replay, and the retry would be reported as a
+// reused mutation id instead of the stored result.
+func RecordProcessedMutation(ctx context.Context, tx database.Tx, mutationID uuid.UUID, userID uuid.UUID, requestHash string, entity string, entityID uuid.UUID, result map[string]any) error {
 	q := sqlc.NewFromTx(tx)
 
 	err := q.CreateProcessedMutation(ctx, sqlc.CreateProcessedMutationParams{
 		UserID:      userID,
 		MutationID:  mutationID,
+		RequestHash: requestHash,
 		Entity:      entity,
 		EntityID:    entityID,
 		Result:      result,
