@@ -2,9 +2,14 @@ package sync
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 
+	"github.com/Ssnakerss/E-Wardrobe/internal/categories"
 	"github.com/Ssnakerss/E-Wardrobe/internal/changejournal"
+	"github.com/Ssnakerss/E-Wardrobe/internal/items"
+	"github.com/Ssnakerss/E-Wardrobe/internal/photos"
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database"
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database/sqlc"
 	"github.com/google/uuid"
@@ -13,6 +18,11 @@ import (
 
 // maxMutationsPerPush is the maximum number of mutations in a single push request.
 const maxMutationsPerPush = 100
+
+// minMutationBaseVersion is the base_version a non-create mutation has to anchor on.
+// Entity versions start at 1, so 0 is only meaningful for a create, which anchors on
+// nothing.
+const minMutationBaseVersion = 1
 
 // processPush validates and processes a batch of mutations.
 // Each mutation is processed in its own transaction for independence.
@@ -65,9 +75,18 @@ func (s *Service) processOneMutation(ctx context.Context, userID uuid.UUID, muta
 		exec := &execAdapter{tx}
 		q := sqlc.NewFromExecutor(exec)
 
-		// 1. Lock user_sync_state FOR UPDATE
-		_, err := q.GetOrCreateUserSyncState(ctx, userID)
-		if err != nil {
+		// 1. Lock user_sync_state FOR UPDATE.
+		//
+		// The lock serialises seq allocation for this user, so two concurrent pushes
+		// cannot hand out the same seq. A user who has never pushed before has no row
+		// to lock, and the lock query alone used to fail exactly there: the first push
+		// of a new account was rejected. EnsureUserSyncState inserts the row first, in
+		// this same transaction, and it is a no-op once the row exists.
+		if err := q.EnsureUserSyncState(ctx, userID); err != nil {
+			return fmt.Errorf("create sync state: %w", err)
+		}
+
+		if _, err := q.GetOrCreateUserSyncState(ctx, userID); err != nil {
 			return fmt.Errorf("lock sync state: %w", err)
 		}
 
@@ -100,14 +119,31 @@ func (s *Service) processOneMutation(ctx context.Context, userID uuid.UUID, muta
 			return nil
 		}
 
-		// 3. Check base_version for creates
-		if mutation.Operation == "create" && mutation.BaseVersion != 0 {
+		// 3. Check base_version.
+		//
+		// A create anchors on nothing, so it has to send 0. Every other operation
+		// guards on the version the client last read, and 0 there would guard on a
+		// version no row ever had: the update would fail against the database anyway,
+		// so the request is rejected before anything is written.
+		if mutation.Operation == "create" {
+			if mutation.BaseVersion != 0 {
+				result.Status = StatusValidationError
+				result.Error = "create mutation must have base_version=0"
+				return nil
+			}
+		} else if mutation.BaseVersion < minMutationBaseVersion {
 			result.Status = StatusValidationError
-			result.Error = "create mutation must have base_version=0"
+			result.Error = fmt.Sprintf("%s mutation must have base_version >= %d", mutation.Operation, minMutationBaseVersion)
 			return nil
 		}
 
-		// 4. Build changejournal.Change for dispatch
+		// 4. Build the record the domain applier reads its input from.
+		//
+		// EntityVersion here is only a fallback: changejournal.BaseVersion prefers the
+		// base_version carried in the payload, and the version the entity ends on is
+		// reported by the applier rather than predicted from this value. The applier
+		// still takes a changejournal.Change because that is the shape the domain
+		// reads today; a sync-level DTO belongs to the pull/snapshot pass.
 		change := changejournal.Change{
 			UserID:        userID,
 			Entity:        mutation.Entity,
@@ -117,29 +153,25 @@ func (s *Service) processOneMutation(ctx context.Context, userID uuid.UUID, muta
 			Payload:       mutation.Payload,
 		}
 
-		// 5. Dispatch to domain applier (wraps tx as database.Tx)
-		err = s.dispatch(ctx, tx, userID, change, mutation.Operation)
+		// 5. Dispatch to the domain applier (wraps pgx.Tx as database.Tx).
+		//
+		// The applier goes through the same service path as a REST request, and the
+		// service writes the sync_changes record inside this transaction. That is the
+		// whole point of the single write path: the entity change and its journal
+		// record either both commit or both roll back, and there is exactly one seq
+		// per change. Writing a second record here, as an earlier version of this file
+		// did, duplicated every mutation in the journal and burned a seq per copy.
+		newVersion, err := s.dispatch(ctx, tx, userID, change, mutation.Operation)
 		if err != nil {
 			result.Status = s.mapDomainError(err)
 			result.Error = err.Error()
 			return nil // not a transaction error
 		}
 
-		// 6. Allocate next seq and write sync_change
-		seq, err := q.NextSeq(ctx, userID)
-		if err != nil {
-			return fmt.Errorf("allocate seq: %w", err)
-		}
-
-		change.Seq = seq
-		err = s.journal.WriteRecord(ctx, exec, change)
-		if err != nil {
-			return fmt.Errorf("write journal: %w", err)
-		}
-
-		// 7. Save processed mutation
+		// 6. Save the processed mutation together with the result a replay returns
+		// verbatim, so a retry sees the same version instead of a second one.
 		result.Status = StatusApplied
-		result.EntityVersion = change.EntityVersion
+		result.EntityVersion = newVersion
 
 		resultPayload := map[string]any{
 			"status":         string(result.Status),
@@ -186,8 +218,52 @@ func toSyncOperation(op string) string {
 	}
 }
 
-// mapDomainError maps domain errors to sync status codes.
+// mapDomainError maps a domain error onto a sync status.
+//
+// The sentinels are matched first, with errors.Is: the appliers wrap what the
+// services return with %w, so a wrapped sentinel is still the outcome the client has
+// to act on, and it survives both the domain wrapper and the applier wrapper. The
+// substring scan below is a last resort for plain fmt.Errorf errors that carry no
+// sentinel; it is fragile by construction, because it depends on the wording of a
+// message, and it only reports the generic status a wrong payload deserves.
 func (s *Service) mapDomainError(err error) MutationStatus {
+	// The client read a version that no longer matches, so it has to pull the
+	// entity and replay the change against the new one.
+	if errors.Is(err, items.ErrVersionConflict) ||
+		errors.Is(err, photos.ErrVersionConflict) ||
+		errors.Is(err, categories.ErrVersionConflict) {
+		return StatusConflict
+	}
+
+	// The target entity, or an entity the payload references, is not there. A
+	// delete of an already deleted row lands here as well, which is why a retry of
+	// a delete is reported as dependency_missing rather than as applied.
+	if errors.Is(err, items.ErrItemNotFound) ||
+		errors.Is(err, items.ErrInvalidCategory) ||
+		errors.Is(err, photos.ErrPhotoNotFound) ||
+		errors.Is(err, photos.ErrItemNotFound) ||
+		errors.Is(err, categories.ErrCategoryNotFound) {
+		return StatusDependencyMissing
+	}
+
+	// Rules the domain enforces on the tree itself: both are wrong payloads the
+	// client has to correct, not something the client can retry into place.
+	if errors.Is(err, categories.ErrCycleDetected) || errors.Is(err, categories.ErrCategoryInUse) {
+		return StatusValidationError
+	}
+
+	// The items and photos services raise their own typed errors with an HTTP
+	// status already attached, which says what the caller did wrong.
+	var itemErr *items.AppError
+	if errors.As(err, &itemErr) {
+		return statusFromHTTPStatus(itemErr.Status)
+	}
+
+	var photoErr *photos.AppError
+	if errors.As(err, &photoErr) {
+		return statusFromHTTPStatus(photoErr.Status)
+	}
+
 	errStr := lowercase(err.Error())
 
 	// Check for version conflict
@@ -211,6 +287,20 @@ func (s *Service) mapDomainError(err error) MutationStatus {
 	}
 
 	return StatusValidationError
+}
+
+// statusFromHTTPStatus turns an HTTP status carried by a domain error into the sync
+// status a client can act on. Everything that is neither a conflict nor a missing
+// entity is a payload the client has to fix.
+func statusFromHTTPStatus(status int) MutationStatus {
+	switch status {
+	case http.StatusConflict:
+		return StatusConflict
+	case http.StatusNotFound:
+		return StatusDependencyMissing
+	default:
+		return StatusValidationError
+	}
 }
 
 // containsStr checks if s contains sub.

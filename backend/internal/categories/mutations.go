@@ -23,35 +23,38 @@ const maxCategoryNameLen = 200
 // version guard, and keeps the tree rules (no cycles, no deleting a category that
 // is still in use) in one place.
 //
+// Each applier returns the version the category ended on, which is the number the
+// push response reports and the client anchors its next mutation on.
+//
 // Input rules that the database also enforces are checked here rather than in the
 // httpapi layer, because for a synced mutation this is the entry point. The
 // messages carry the words the sync error mapping looks for, so a bad payload is
 // reported as a validation error instead of a server fault.
 
 // ApplyCreate applies a create mutation from the sync protocol.
-func (s *Service) ApplyCreate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change) error {
+func (s *Service) ApplyCreate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change) (int64, error) {
 	payload := mutation.Payload
 	if payload == nil {
-		return fmt.Errorf("category create for %s: payload is required", mutation.EntityID)
+		return 0, fmt.Errorf("category create for %s: payload is required", mutation.EntityID)
 	}
 
 	name, ok := changejournal.PayloadString(payload, "name")
 	if !ok {
-		return fmt.Errorf("category create: name is required")
+		return 0, fmt.Errorf("category create: name is required")
 	}
 	name, err := validateCategoryName(name)
 	if err != nil {
-		return err
+		return 0, err
 	}
 
 	parentID, err := categoryParentID(payload)
 	if err != nil {
-		return err
+		return 0, err
 	}
 
 	sortOrder, _ := changejournal.PayloadInt32(payload, "sort_order")
 	if sortOrder < 0 {
-		return fmt.Errorf("category create: sort_order must not be negative")
+		return 0, fmt.Errorf("category create: sort_order must not be negative")
 	}
 
 	// The id of an offline category is the one the client generated.
@@ -60,7 +63,7 @@ func (s *Service) ApplyCreate(ctx context.Context, tx database.Tx, userID uuid.U
 		entityID = mutation.EntityID
 	}
 	if entityID == uuid.Nil {
-		return fmt.Errorf("category create: entity_id is required")
+		return 0, fmt.Errorf("category create: entity_id is required")
 	}
 
 	input := CategoryInput{
@@ -70,18 +73,19 @@ func (s *Service) ApplyCreate(ctx context.Context, tx database.Tx, userID uuid.U
 		SortOrder: sortOrder,
 	}
 
-	if _, err := s.Create(ctx, tx, userID, input); err != nil {
-		return fmt.Errorf("apply create: %w", err)
+	created, err := s.Create(ctx, tx, userID, input)
+	if err != nil {
+		return 0, fmt.Errorf("apply create: %w", err)
 	}
 
-	return nil
+	return created.Version, nil
 }
 
 // ApplyUpdate applies an update mutation from the sync protocol.
-func (s *Service) ApplyUpdate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change) error {
+func (s *Service) ApplyUpdate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change) (int64, error) {
 	payload := mutation.Payload
 	if payload == nil {
-		return fmt.Errorf("category update for %s: payload is required", mutation.EntityID)
+		return 0, fmt.Errorf("category update for %s: payload is required", mutation.EntityID)
 	}
 
 	entityID, ok := changejournal.PayloadUUID(payload, "entity_id")
@@ -89,7 +93,7 @@ func (s *Service) ApplyUpdate(ctx context.Context, tx database.Tx, userID uuid.U
 		entityID = mutation.EntityID
 	}
 	if entityID == uuid.Nil {
-		return fmt.Errorf("category update: entity_id is required")
+		return 0, fmt.Errorf("category update: entity_id is required")
 	}
 
 	patch := CategoryPatch{
@@ -101,18 +105,18 @@ func (s *Service) ApplyUpdate(ctx context.Context, tx database.Tx, userID uuid.U
 	if _, present := payload["name"]; present {
 		value, ok := changejournal.PayloadString(payload, "name")
 		if !ok {
-			return fmt.Errorf("category update: name must be a string")
+			return 0, fmt.Errorf("category update: name must be a string")
 		}
 		name, err := validateCategoryName(value)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		patch.Name = &name
 	}
 
 	parentID, err := categoryParentID(payload)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if parentID != nil {
 		patch.ParentID = parentID
@@ -120,23 +124,24 @@ func (s *Service) ApplyUpdate(ctx context.Context, tx database.Tx, userID uuid.U
 
 	if sortOrder, ok := changejournal.PayloadInt32(payload, "sort_order"); ok {
 		if sortOrder < 0 {
-			return fmt.Errorf("category update: sort_order must not be negative")
+			return 0, fmt.Errorf("category update: sort_order must not be negative")
 		}
 		patch.SortOrder = &sortOrder
 	}
 
-	if _, err := s.Update(ctx, tx, userID, patch); err != nil {
-		return fmt.Errorf("apply update: %w", err)
+	updated, err := s.Update(ctx, tx, userID, patch)
+	if err != nil {
+		return 0, fmt.Errorf("apply update: %w", err)
 	}
 
-	return nil
+	return updated.Version, nil
 }
 
 // ApplyDelete applies a delete mutation from the sync protocol.
 //
 // The version comes from base_version. The old code read the row and deleted with
 // whatever version it found, which silently overwrote a concurrent change.
-func (s *Service) ApplyDelete(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change) error {
+func (s *Service) ApplyDelete(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change) (int64, error) {
 	version := changejournal.BaseVersion(mutation.Payload, mutation.EntityVersion)
 
 	if err := s.SoftDelete(ctx, tx, mutation.EntityID, userID, version); err != nil {
@@ -145,12 +150,13 @@ func (s *Service) ApplyDelete(ctx context.Context, tx database.Tx, userID uuid.U
 			// outcome, not a server fault. The wording carries the words the sync
 			// error mapping matches on; the honest fix is to map these sentinels with
 			// errors.Is in the transport layer instead.
-			return fmt.Errorf("category is still in use: items or subcategories must be moved first: %w", err)
+			return 0, fmt.Errorf("category is still in use: items or subcategories must be moved first: %w", err)
 		}
-		return fmt.Errorf("apply delete: %w", err)
+		return 0, fmt.Errorf("apply delete: %w", err)
 	}
 
-	return nil
+	// The guard matched the stored version and the soft delete bumped it by one.
+	return version + 1, nil
 }
 
 // validateCategoryName trims the name and checks it against the same bounds the

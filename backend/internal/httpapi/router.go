@@ -47,9 +47,10 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	// (logout, csrf, me), so the auth middleware is not mounted for them.
 	newAuthHandler(cfg).registerRoutes(r)
 
-	// Create sync service
+	// Create sync service. No journal writer is passed: the domain services are the
+	// only writers of sync_changes, so a push cannot journal a change twice.
 	syncRepo := sync.NewRepository(cfg.Pool)
-	syncSvc := sync.NewService(cfg.Pool, syncRepo, cfg.Journal, cfg.CatSvc, cfg.ItemSvc, cfg.PhotoSvc)
+	syncSvc := sync.NewService(cfg.Pool, syncRepo, cfg.CatSvc, cfg.ItemSvc, cfg.PhotoSvc)
 
 	// Protected endpoints (require auth)
 	r.Group(func(r chi.Router) {

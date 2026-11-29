@@ -12,21 +12,24 @@ import (
 
 // The photo appliers follow the same rule as the item ones: a synced mutation goes
 // through the service, never straight to the repository, so ownership, the version
-// guard and the journal record are applied the same way as over REST. Payload
-// values are decoded JSON, which is why they are read through the
+// guard and the journal record are applied the same way as over REST. Each applier
+// returns the version the row ended on, which is the number the push response reports
+// back to the client and the client replays its outbox against.
+//
+// Payload values are decoded JSON, which is why they are read through the
 // changejournal.Payload* helpers instead of type assertions that would only ever
 // fail with the zero value.
 
 // ApplyCreate applies a create mutation from the sync protocol.
-func ApplyCreate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change, svc *Service) error {
+func ApplyCreate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change, svc *Service) (int64, error) {
 	payload := mutation.Payload
 	if payload == nil {
-		return fmt.Errorf("photo create for %s: payload is required", mutation.EntityID)
+		return 0, fmt.Errorf("photo create for %s: payload is required", mutation.EntityID)
 	}
 
 	itemID, ok := changejournal.PayloadUUID(payload, "item_id")
 	if !ok {
-		return fmt.Errorf("photo create: item_id refers to an item that was not found")
+		return 0, fmt.Errorf("photo create: item_id refers to an item that was not found")
 	}
 
 	// A mobile client creates the photo row first and uploads the bytes later, so
@@ -36,7 +39,7 @@ func ApplyCreate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation
 		entityID = mutation.EntityID
 	}
 	if entityID == uuid.Nil {
-		return fmt.Errorf("photo create: entity_id is required")
+		return 0, fmt.Errorf("photo create: entity_id is required")
 	}
 
 	sortOrder, _ := changejournal.PayloadInt32(payload, "sort_order")
@@ -47,18 +50,19 @@ func ApplyCreate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation
 		SortOrder: sortOrder,
 	}
 
-	if _, err := svc.Create(ctx, tx, userID, itemID, input); err != nil {
-		return fmt.Errorf("apply create: %w", err)
+	created, err := svc.Create(ctx, tx, userID, itemID, input)
+	if err != nil {
+		return 0, fmt.Errorf("apply create: %w", err)
 	}
 
-	return nil
+	return created.Version, nil
 }
 
 // ApplyUpdate applies an update mutation from the sync protocol.
-func ApplyUpdate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change, svc *Service) error {
+func ApplyUpdate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change, svc *Service) (int64, error) {
 	payload := mutation.Payload
 	if payload == nil {
-		return fmt.Errorf("photo update for %s: payload is required", mutation.EntityID)
+		return 0, fmt.Errorf("photo update for %s: payload is required", mutation.EntityID)
 	}
 
 	entityID, ok := changejournal.PayloadUUID(payload, "entity_id")
@@ -66,7 +70,7 @@ func ApplyUpdate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation
 		entityID = mutation.EntityID
 	}
 	if entityID == uuid.Nil {
-		return fmt.Errorf("photo update: entity_id is required")
+		return 0, fmt.Errorf("photo update: entity_id is required")
 	}
 
 	var patch PhotoPatch
@@ -102,11 +106,12 @@ func ApplyUpdate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation
 		patch.ProcessingError = &processingError
 	}
 
-	if _, err := svc.Update(ctx, tx, userID, patch); err != nil {
-		return fmt.Errorf("apply update: %w", err)
+	updated, err := svc.Update(ctx, tx, userID, patch)
+	if err != nil {
+		return 0, fmt.Errorf("apply update: %w", err)
 	}
 
-	return nil
+	return updated.Version, nil
 }
 
 // ApplyDelete applies a delete mutation from the sync protocol.
@@ -114,14 +119,15 @@ func ApplyUpdate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation
 // The service reads the row itself, so the ownership check is not repeated here,
 // and the version the delete is guarded on comes from base_version rather than
 // from EntityVersion, which the sync layer already advanced past the stored value.
-func ApplyDelete(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change, svc *Service) error {
+func ApplyDelete(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change, svc *Service) (int64, error) {
 	version := changejournal.BaseVersion(mutation.Payload, mutation.EntityVersion)
 
 	if err := svc.SoftDelete(ctx, tx, mutation.EntityID, userID, version); err != nil {
-		return fmt.Errorf("apply delete: %w", err)
+		return 0, fmt.Errorf("apply delete: %w", err)
 	}
 
-	return nil
+	// The guard matched the stored version and the soft delete bumped it by one.
+	return version + 1, nil
 }
 
 // CheckProcessedMutation reports whether a mutation was already applied.

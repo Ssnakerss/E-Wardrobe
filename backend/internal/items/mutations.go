@@ -17,15 +17,22 @@ import (
 // the same ownership check, validation, version guard and journal write as a REST
 // request. Keeping that single path is what makes the journal trustworthy.
 //
+// Each applier returns the version the entity has after the change. The push handler
+// reports that number to the client, which replays its outbox against it, so it has
+// to be the version the row really ended on. Deriving it from base_version is wrong
+// for an archive that was already in the requested state: no version bump happens
+// there, and the client would anchor its next mutation on a version that does not
+// exist.
+//
 // Payload values arrive as decoded JSON, so every read goes through the
 // changejournal.Payload* helpers. A direct type assertion against uuid.UUID or
 // int64 never matches a JSON value, and it fails quietly with the zero value.
 
 // ApplyCreate applies a create mutation from the sync protocol.
-func ApplyCreate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change, svc *Service) error {
+func ApplyCreate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change, svc *Service) (int64, error) {
 	payload := mutation.Payload
 	if payload == nil {
-		return fmt.Errorf("item create for %s: payload is required", mutation.EntityID)
+		return 0, fmt.Errorf("item create for %s: payload is required", mutation.EntityID)
 	}
 
 	// The client generates the identity of an offline create, and that id is the
@@ -37,17 +44,17 @@ func ApplyCreate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation
 		entityID = mutation.EntityID
 	}
 	if entityID == uuid.Nil {
-		return fmt.Errorf("item create: entity_id is required")
+		return 0, fmt.Errorf("item create: entity_id is required")
 	}
 
 	name, ok := changejournal.PayloadString(payload, "name")
 	if !ok || strings.TrimSpace(name) == "" {
-		return fmt.Errorf("item create: name is required")
+		return 0, fmt.Errorf("item create: name is required")
 	}
 
 	categoryID, ok := changejournal.PayloadUUID(payload, "category_id")
 	if !ok {
-		return fmt.Errorf("item create: category_id refers to a category that was not found")
+		return 0, fmt.Errorf("item create: category_id refers to a category that was not found")
 	}
 
 	input := ItemInput{
@@ -99,18 +106,19 @@ func ApplyCreate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation
 		input.Status = status
 	}
 
-	if _, err := svc.Create(ctx, tx, userID, input); err != nil {
-		return fmt.Errorf("apply create: %w", err)
+	created, err := svc.Create(ctx, tx, userID, input)
+	if err != nil {
+		return 0, fmt.Errorf("apply create: %w", err)
 	}
 
-	return nil
+	return created.Version, nil
 }
 
 // ApplyUpdate applies an update mutation from the sync protocol.
-func ApplyUpdate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change, svc *Service) error {
+func ApplyUpdate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change, svc *Service) (int64, error) {
 	payload := mutation.Payload
 	if payload == nil {
-		return fmt.Errorf("item update for %s: payload is required", mutation.EntityID)
+		return 0, fmt.Errorf("item update for %s: payload is required", mutation.EntityID)
 	}
 
 	entityID, ok := changejournal.PayloadUUID(payload, "entity_id")
@@ -118,7 +126,7 @@ func ApplyUpdate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation
 		entityID = mutation.EntityID
 	}
 	if entityID == uuid.Nil {
-		return fmt.Errorf("item update: entity_id is required")
+		return 0, fmt.Errorf("item update: entity_id is required")
 	}
 
 	var patch ItemPatch
@@ -174,11 +182,12 @@ func ApplyUpdate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation
 		patch.StorageLocation = &storageLocation
 	}
 
-	if _, err := svc.Update(ctx, tx, userID, patch); err != nil {
-		return fmt.Errorf("apply update: %w", err)
+	updated, err := svc.Update(ctx, tx, userID, patch)
+	if err != nil {
+		return 0, fmt.Errorf("apply update: %w", err)
 	}
 
-	return nil
+	return updated.Version, nil
 }
 
 // ApplyDelete applies a delete mutation from the sync protocol.
@@ -187,36 +196,40 @@ func ApplyUpdate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation
 // EntityVersion: the sync layer sends EntityVersion = base_version + 1, so guarding
 // on EntityVersion aimed at a version the row never had. The service reads the row
 // itself, so the ownership check is not repeated here.
-func ApplyDelete(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change, svc *Service) error {
+func ApplyDelete(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change, svc *Service) (int64, error) {
 	version := changejournal.BaseVersion(mutation.Payload, mutation.EntityVersion)
 
 	if err := svc.SoftDelete(ctx, tx, mutation.EntityID, userID, version); err != nil {
-		return fmt.Errorf("apply delete: %w", err)
+		return 0, fmt.Errorf("apply delete: %w", err)
 	}
 
-	return nil
+	// The guard matched the version that was stored, and the soft delete bumped it by
+	// one, so the tombstone version follows from the guard the delete passed.
+	return version + 1, nil
 }
 
 // ApplyArchive applies an archive mutation from the sync protocol.
-func ApplyArchive(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change, svc *Service) error {
+func ApplyArchive(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change, svc *Service) (int64, error) {
 	version := changejournal.BaseVersion(mutation.Payload, mutation.EntityVersion)
 
-	if _, err := svc.Archive(ctx, tx, mutation.EntityID, userID, version); err != nil {
-		return fmt.Errorf("apply archive: %w", err)
+	item, err := svc.Archive(ctx, tx, mutation.EntityID, userID, version)
+	if err != nil {
+		return 0, fmt.Errorf("apply archive: %w", err)
 	}
 
-	return nil
+	return item.Version, nil
 }
 
 // ApplyUnarchive applies an unarchive mutation from the sync protocol.
-func ApplyUnarchive(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change, svc *Service) error {
+func ApplyUnarchive(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change, svc *Service) (int64, error) {
 	version := changejournal.BaseVersion(mutation.Payload, mutation.EntityVersion)
 
-	if _, err := svc.Unarchive(ctx, tx, mutation.EntityID, userID, version); err != nil {
-		return fmt.Errorf("apply unarchive: %w", err)
+	item, err := svc.Unarchive(ctx, tx, mutation.EntityID, userID, version)
+	if err != nil {
+		return 0, fmt.Errorf("apply unarchive: %w", err)
 	}
 
-	return nil
+	return item.Version, nil
 }
 
 // SnapshotItem creates a full snapshot of an item for sync.
