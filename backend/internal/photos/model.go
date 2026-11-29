@@ -18,43 +18,48 @@ const (
 
 // Photo represents a photo attached to a wardrobe item.
 type Photo struct {
-	ID             uuid.UUID
-	ItemID         uuid.UUID
-	UserID         uuid.UUID
-	SortOrder      int32
-	Status         PhotoStatus
-	ObjectKey      *string
-	ThumbnailKey   *string
-	MimeType       *string
-	SizeBytes      *int64
-	Width          *int32
-	Height         *int32
-	ContentHash    *string
+	ID              uuid.UUID
+	ItemID          uuid.UUID
+	UserID          uuid.UUID
+	SortOrder       int32
+	Status          PhotoStatus
+	ObjectKey       *string
+	ThumbnailKey    *string
+	MimeType        *string
+	SizeBytes       *int64
+	Width           *int32
+	Height          *int32
+	ContentHash     *string
 	ProcessingError *string
-	Version        int64
-	DeletedAt      *time.Time
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	Version         int64
+	DeletedAt       *time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // PhotoInput represents input for creating a photo metadata record.
 type PhotoInput struct {
-	ItemID   uuid.UUID
+	// ID is the identity of the new photo record. It stays nil for a REST create,
+	// where the server assigns a fresh UUID. A synced create passes the UUID the
+	// client generated for the mutation, so the offline row and the server row keep
+	// one identity and a retried mutation lands on the same record.
+	ID        *uuid.UUID
+	ItemID    uuid.UUID
 	SortOrder int32
 }
 
 // PhotoPatch represents input for updating a photo.
 type PhotoPatch struct {
-	ID             uuid.UUID
-	BaseVersion    int64
-	Status         *PhotoStatus
-	ObjectKey      *string
-	ThumbnailKey   *string
-	MimeType       *string
-	SizeBytes      *int64
-	Width          *int32
-	Height         *int32
-	ContentHash    *string
+	ID              uuid.UUID
+	BaseVersion     int64
+	Status          *PhotoStatus
+	ObjectKey       *string
+	ThumbnailKey    *string
+	MimeType        *string
+	SizeBytes       *int64
+	Width           *int32
+	Height          *int32
+	ContentHash     *string
 	ProcessingError *string
 }
 
@@ -66,18 +71,18 @@ type PhotoOrder struct {
 
 // PhotoContent represents decoded image data with metadata.
 type PhotoContent struct {
-	Data      []byte
-	MimeType  string
-	Width     int
-	Height    int
+	Data        []byte
+	MimeType    string
+	Width       int
+	Height      int
 	ContentHash string
 }
 
 // StorageKeyBuilder builds storage keys for photo content.
 type StorageKeyBuilder struct {
-	UserID   uuid.UUID
-	ItemID   uuid.UUID
-	PhotoID  uuid.UUID
+	UserID  uuid.UUID
+	ItemID  uuid.UUID
+	PhotoID uuid.UUID
 }
 
 // OriginalKey returns the storage key for the original image.

@@ -55,6 +55,11 @@ func (r *Repository) Create(ctx context.Context, exec database.Executor, photo P
 		heightSQL = sql.NullInt32{Int32: *photo.Height, Valid: true}
 	}
 
+	var contentHashSQL sql.NullString
+	if photo.ContentHash != nil {
+		contentHashSQL = sql.NullString{String: *photo.ContentHash, Valid: true}
+	}
+
 	p, err := q.CreatePhoto(ctx, sqlc.CreatePhotoParams{
 		ID:           photo.ID,
 		ItemID:       photo.ItemID,
@@ -67,6 +72,7 @@ func (r *Repository) Create(ctx context.Context, exec database.Executor, photo P
 		SizeBytes:    sizeBytesSQL,
 		Width:        widthSQL,
 		Height:       heightSQL,
+		ContentHash:  contentHashSQL,
 		Version:      photo.Version,
 	})
 	if err != nil {
@@ -111,8 +117,12 @@ func (r *Repository) GetByItem(ctx context.Context, exec database.Executor, item
 	return result, nil
 }
 
-// Update updates a photo metadata record.
-func (r *Repository) Update(ctx context.Context, exec database.Executor, patch PhotoPatch) (Photo, error) {
+// Update updates a photo metadata record with a version check.
+//
+// userID is passed separately because the owner of the row is never derived from
+// the payload being written. patch.ID is the photo id, and using it as the owner
+// made every UPDATE match zero rows.
+func (r *Repository) Update(ctx context.Context, exec database.Executor, userID uuid.UUID, patch PhotoPatch) (Photo, error) {
 	q := sqlc.NewFromExecutor(exec)
 
 	var statusSQL sql.NullString
@@ -150,17 +160,29 @@ func (r *Repository) Update(ctx context.Context, exec database.Executor, patch P
 		heightSQL = sql.NullInt32{Int32: *patch.Height, Valid: true}
 	}
 
+	var contentHashSQL sql.NullString
+	if patch.ContentHash != nil {
+		contentHashSQL = sql.NullString{String: *patch.ContentHash, Valid: true}
+	}
+
+	var processingErrorSQL sql.NullString
+	if patch.ProcessingError != nil {
+		processingErrorSQL = sql.NullString{String: *patch.ProcessingError, Valid: true}
+	}
+
 	p, err := q.UpdatePhoto(ctx, sqlc.UpdatePhotoParams{
-		ID:             patch.ID,
-		UserID:         patch.ID,
-		Status:         statusSQL,
-		ObjectKey:      objectKeySQL,
-		ThumbnailKey:   thumbnailKeySQL,
-		MimeType:       mimeTypeSQL,
-		SizeBytes:      sizeBytesSQL,
-		Width:          widthSQL,
-		Height:         heightSQL,
-		Version:        patch.BaseVersion,
+		ID:              patch.ID,
+		UserID:          userID,
+		Status:          statusSQL,
+		ObjectKey:       objectKeySQL,
+		ThumbnailKey:    thumbnailKeySQL,
+		MimeType:        mimeTypeSQL,
+		SizeBytes:       sizeBytesSQL,
+		Width:           widthSQL,
+		Height:          heightSQL,
+		ContentHash:     contentHashSQL,
+		ProcessingError: processingErrorSQL,
+		Version:         patch.BaseVersion,
 	})
 	if err != nil {
 		return Photo{}, fmt.Errorf("update photo: %w", err)
@@ -205,23 +227,23 @@ func (r *Repository) UpdateSortOrder(ctx context.Context, exec database.Executor
 // toPhoto converts sqlc.Photo to domain Photo.
 func toPhoto(p sqlc.Photo) Photo {
 	return Photo{
-		ID:             p.ID,
-		ItemID:         p.ItemID,
-		UserID:         p.UserID,
-		SortOrder:      p.SortOrder,
-		Status:         PhotoStatus(p.Status),
-		ObjectKey:      nullableStringFromSQL(p.ObjectKey),
-		ThumbnailKey:   nullableStringFromSQL(p.ThumbnailKey),
-		MimeType:       nullableStringFromSQL(p.MimeType),
-		SizeBytes:      nullableInt64FromSQL(p.SizeBytes),
-		Width:          nullableInt32FromSQL(p.Width),
-		Height:         nullableInt32FromSQL(p.Height),
-		ContentHash:    nullableStringFromSQL(p.ContentHash),
+		ID:              p.ID,
+		ItemID:          p.ItemID,
+		UserID:          p.UserID,
+		SortOrder:       p.SortOrder,
+		Status:          PhotoStatus(p.Status),
+		ObjectKey:       nullableStringFromSQL(p.ObjectKey),
+		ThumbnailKey:    nullableStringFromSQL(p.ThumbnailKey),
+		MimeType:        nullableStringFromSQL(p.MimeType),
+		SizeBytes:       nullableInt64FromSQL(p.SizeBytes),
+		Width:           nullableInt32FromSQL(p.Width),
+		Height:          nullableInt32FromSQL(p.Height),
+		ContentHash:     nullableStringFromSQL(p.ContentHash),
 		ProcessingError: nullableStringFromSQL(p.ProcessingError),
-		Version:        p.Version,
-		DeletedAt:      nullableTimeFromSQL(p.DeletedAt),
-		CreatedAt:      p.CreatedAt,
-		UpdatedAt:      p.UpdatedAt,
+		Version:         p.Version,
+		DeletedAt:       nullableTimeFromSQL(p.DeletedAt),
+		CreatedAt:       p.CreatedAt,
+		UpdatedAt:       p.UpdatedAt,
 	}
 }
 

@@ -10,31 +10,44 @@ import (
 	"github.com/google/uuid"
 )
 
+// The photo appliers follow the same rule as the item ones: a synced mutation goes
+// through the service, never straight to the repository, so ownership, the version
+// guard and the journal record are applied the same way as over REST. Payload
+// values are decoded JSON, which is why they are read through the
+// changejournal.Payload* helpers instead of type assertions that would only ever
+// fail with the zero value.
+
 // ApplyCreate applies a create mutation from the sync protocol.
 func ApplyCreate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change, svc *Service) error {
 	payload := mutation.Payload
 	if payload == nil {
-		return fmt.Errorf("empty payload")
+		return fmt.Errorf("photo create for %s: payload is required", mutation.EntityID)
 	}
 
-	itemID, _ := payload["item_id"].(uuid.UUID)
-	if itemID == uuid.Nil {
-		return fmt.Errorf("missing item_id")
+	itemID, ok := changejournal.PayloadUUID(payload, "item_id")
+	if !ok {
+		return fmt.Errorf("photo create: item_id refers to an item that was not found")
 	}
 
-	sortOrder, ok := payload["sort_order"].(float64)
-	var sortOrderInt32 int32
-	if ok {
-		sortOrderInt32 = int32(sortOrder)
+	// A mobile client creates the photo row first and uploads the bytes later, so
+	// the identity of the row is the one the client generated.
+	entityID, ok := changejournal.PayloadUUID(payload, "entity_id")
+	if !ok {
+		entityID = mutation.EntityID
 	}
+	if entityID == uuid.Nil {
+		return fmt.Errorf("photo create: entity_id is required")
+	}
+
+	sortOrder, _ := changejournal.PayloadInt32(payload, "sort_order")
 
 	input := PhotoInput{
+		ID:        &entityID,
 		ItemID:    itemID,
-		SortOrder: sortOrderInt32,
+		SortOrder: sortOrder,
 	}
 
-	_, err := svc.Create(ctx, tx, userID, itemID, input)
-	if err != nil {
+	if _, err := svc.Create(ctx, tx, userID, itemID, input); err != nil {
 		return fmt.Errorf("apply create: %w", err)
 	}
 
@@ -45,51 +58,51 @@ func ApplyCreate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation
 func ApplyUpdate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change, svc *Service) error {
 	payload := mutation.Payload
 	if payload == nil {
-		return fmt.Errorf("empty payload")
+		return fmt.Errorf("photo update for %s: payload is required", mutation.EntityID)
 	}
 
-	entityID, _ := payload["entity_id"].(uuid.UUID)
-	if entityID == uuid.Nil {
+	entityID, ok := changejournal.PayloadUUID(payload, "entity_id")
+	if !ok {
 		entityID = mutation.EntityID
 	}
-
-	// Extract base_version from payload or use EntityVersion
-	baseVersion := int64(0)
-	if bv, ok := payload["base_version"].(float64); ok {
-		baseVersion = int64(bv)
-	} else if mutation.EntityVersion > 0 {
-		baseVersion = mutation.EntityVersion - 1
+	if entityID == uuid.Nil {
+		return fmt.Errorf("photo update: entity_id is required")
 	}
 
 	var patch PhotoPatch
 	patch.ID = entityID
-	patch.BaseVersion = baseVersion
+	patch.BaseVersion = changejournal.BaseVersion(payload, mutation.EntityVersion)
 
-	if status, ok := payload["status"].(string); ok {
+	if status, ok := changejournal.PayloadString(payload, "status"); ok {
 		s := PhotoStatus(status)
 		patch.Status = &s
 	}
-	if mimeType, ok := payload["mime_type"].(string); ok {
+	if objectKey, ok := changejournal.PayloadString(payload, "object_key"); ok {
+		patch.ObjectKey = &objectKey
+	}
+	if thumbnailKey, ok := changejournal.PayloadString(payload, "thumbnail_key"); ok {
+		patch.ThumbnailKey = &thumbnailKey
+	}
+	if mimeType, ok := changejournal.PayloadString(payload, "mime_type"); ok {
 		patch.MimeType = &mimeType
 	}
-	if sizeBytes, ok := payload["size_bytes"].(float64); ok {
-		v := int64(sizeBytes)
-		patch.SizeBytes = &v
+	if sizeBytes, ok := changejournal.PayloadInt64(payload, "size_bytes"); ok {
+		patch.SizeBytes = &sizeBytes
 	}
-	if width, ok := payload["width"].(float64); ok {
-		v := int32(width)
-		patch.Width = &v
+	if width, ok := changejournal.PayloadInt32(payload, "width"); ok {
+		patch.Width = &width
 	}
-	if height, ok := payload["height"].(float64); ok {
-		v := int32(height)
-		patch.Height = &v
+	if height, ok := changejournal.PayloadInt32(payload, "height"); ok {
+		patch.Height = &height
 	}
-	if contentHash, ok := payload["content_hash"].(string); ok {
+	if contentHash, ok := changejournal.PayloadString(payload, "content_hash"); ok {
 		patch.ContentHash = &contentHash
 	}
+	if processingError, ok := changejournal.PayloadString(payload, "processing_error"); ok {
+		patch.ProcessingError = &processingError
+	}
 
-	_, err := svc.Update(ctx, tx, userID, patch)
-	if err != nil {
+	if _, err := svc.Update(ctx, tx, userID, patch); err != nil {
 		return fmt.Errorf("apply update: %w", err)
 	}
 
@@ -97,28 +110,25 @@ func ApplyUpdate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation
 }
 
 // ApplyDelete applies a delete mutation from the sync protocol.
+//
+// The service reads the row itself, so the ownership check is not repeated here,
+// and the version the delete is guarded on comes from base_version rather than
+// from EntityVersion, which the sync layer already advanced past the stored value.
 func ApplyDelete(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change, svc *Service) error {
-	// Verify ownership
-	_, err := svc.GetByID(ctx, tx, mutation.EntityID, userID)
-	if err != nil {
-		return fmt.Errorf("photo not found or not owned: %w", err)
-	}
+	version := changejournal.BaseVersion(mutation.Payload, mutation.EntityVersion)
 
-	// Get current version
-	photo, err := svc.GetByID(ctx, tx, mutation.EntityID, userID)
-	if err != nil {
-		return fmt.Errorf("get photo: %w", err)
-	}
-
-	err = svc.SoftDelete(ctx, tx, mutation.EntityID, userID, photo.Version)
-	if err != nil {
+	if err := svc.SoftDelete(ctx, tx, mutation.EntityID, userID, version); err != nil {
 		return fmt.Errorf("apply delete: %w", err)
 	}
 
 	return nil
 }
 
-// CheckProcessedMutation checks if a mutation has already been processed.
+// CheckProcessedMutation reports whether a mutation was already applied.
+//
+// The push handler does this bookkeeping itself inside the mutation transaction;
+// these two helpers exist for other transports that want the same idempotency
+// record, and they must store the same request_hash the replay comparison reads.
 func CheckProcessedMutation(ctx context.Context, tx database.Tx, mutationID uuid.UUID, userID uuid.UUID) (bool, error) {
 	q := sqlc.NewFromTx(tx)
 
@@ -136,13 +146,16 @@ func CheckProcessedMutation(ctx context.Context, tx database.Tx, mutationID uuid
 	return true, nil
 }
 
-// RecordProcessedMutation marks a mutation as processed.
-func RecordProcessedMutation(ctx context.Context, tx database.Tx, mutationID uuid.UUID, userID uuid.UUID, entity string, entityID uuid.UUID, result map[string]any) error {
+// RecordProcessedMutation marks a mutation as processed, together with the hash of
+// the payload it was applied from. Without that hash a replay can never match the
+// stored record and is rejected as a reused mutation id.
+func RecordProcessedMutation(ctx context.Context, tx database.Tx, mutationID uuid.UUID, userID uuid.UUID, requestHash string, entity string, entityID uuid.UUID, result map[string]any) error {
 	q := sqlc.NewFromTx(tx)
 
 	err := q.CreateProcessedMutation(ctx, sqlc.CreateProcessedMutationParams{
 		UserID:      userID,
 		MutationID:  mutationID,
+		RequestHash: requestHash,
 		Entity:      entity,
 		EntityID:    entityID,
 		Result:      result,
