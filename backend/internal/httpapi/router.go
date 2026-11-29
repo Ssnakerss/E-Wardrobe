@@ -63,8 +63,9 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		// Categories
 		newCategoryHandler(cfg.CatSvc, cfg.Pool).registerRoutes(r)
 
-		// Items
-		itemHandler := newItemHandler(cfg.ItemSvc, cfg.Pool)
+		// Items. The photo service is there because an item detail response
+		// carries its photos, which the web gallery reads from that response.
+		itemHandler := newItemHandler(cfg.ItemSvc, cfg.PhotoSvc, cfg.Pool)
 		itemHandler.registerRoutes(r)
 
 		// Photos
