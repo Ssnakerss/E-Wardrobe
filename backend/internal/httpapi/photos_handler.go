@@ -236,6 +236,40 @@ type updatePhotoOrderRequest struct {
 	Photos []photoOrderEntry `json:"photos"`
 }
 
+// toOrders turns the request entries into the reorder the service applies.
+//
+// An entry without sort_order takes its position in the array, which is how the web
+// gallery expresses order. The version the entry carries is kept as the guard the
+// service compares against the row, so a reorder cannot overwrite a change another
+// device made after this list was read.
+func (req updatePhotoOrderRequest) toOrders() ([]photos.PhotoOrder, *AppError) {
+	if len(req.Photos) == 0 {
+		return nil, ValidationError("photos must contain at least one photo")
+	}
+
+	orders := make([]photos.PhotoOrder, 0, len(req.Photos))
+	for position, entry := range req.Photos {
+		if entry.ID == uuid.Nil {
+			return nil, ValidationError("each photo entry needs an id")
+		}
+
+		order := photos.PhotoOrder{ID: entry.ID, SortOrder: int32(position)}
+		if entry.SortOrder != nil {
+			order.SortOrder = *entry.SortOrder
+		}
+		if order.SortOrder < 0 {
+			return nil, ValidationError("sort_order must not be negative")
+		}
+		if entry.Version != nil {
+			order.Version = *entry.Version
+		}
+
+		orders = append(orders, order)
+	}
+
+	return orders, nil
+}
+
 // updatePhotoOrder handles PUT /items/{itemId}/photos/order.
 //
 // The body used to be decoded as a bare array, which no client sent, and the answer
@@ -255,31 +289,10 @@ func (h *photoHandler) updatePhotoOrder(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	if len(req.Photos) == 0 {
-		WriteError(w, ValidationError("photos must contain at least one photo"))
+	orders, appErr := req.toOrders()
+	if appErr != nil {
+		WriteError(w, appErr)
 		return
-	}
-
-	orders := make([]photos.PhotoOrder, 0, len(req.Photos))
-	for position, entry := range req.Photos {
-		if entry.ID == uuid.Nil {
-			WriteError(w, ValidationError("each photo entry needs an id"))
-			return
-		}
-
-		order := photos.PhotoOrder{ID: entry.ID, SortOrder: int32(position)}
-		if entry.SortOrder != nil {
-			order.SortOrder = *entry.SortOrder
-		}
-		if order.SortOrder < 0 {
-			WriteError(w, ValidationError("sort_order must not be negative"))
-			return
-		}
-		if entry.Version != nil {
-			order.Version = *entry.Version
-		}
-
-		orders = append(orders, order)
 	}
 
 	if appErr := h.inTransaction(r.Context(), func(ctx context.Context, tx database.Tx) error {
