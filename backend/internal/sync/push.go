@@ -14,6 +14,7 @@ import (
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database/sqlc"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // maxMutationsPerPush is the maximum number of mutations in a single push request.
@@ -207,6 +208,13 @@ func (s *Service) processOneMutation(ctx context.Context, userID uuid.UUID, muta
 }
 
 // toSyncOperation converts a client operation to a sync journal operation.
+//
+// The value lands in the change record the domain applier reads its input from. It is
+// not the operation the journal ends up storing: since the single write path was
+// introduced, the domain service writes the record itself and states the operation, so
+// what the pull side sees for an archive is the upsert the items service wrote, not
+// this mapping. The mapping is kept because the change record still carries the field;
+// dropping it belongs with the sync-level DTO planned for the pull/snapshot pass.
 func toSyncOperation(op string) string {
 	switch op {
 	case "create", "update":
@@ -222,10 +230,13 @@ func toSyncOperation(op string) string {
 //
 // The sentinels are matched first, with errors.Is: the appliers wrap what the
 // services return with %w, so a wrapped sentinel is still the outcome the client has
-// to act on, and it survives both the domain wrapper and the applier wrapper. The
-// substring scan below is a last resort for plain fmt.Errorf errors that carry no
-// sentinel; it is fragile by construction, because it depends on the wording of a
-// message, and it only reports the generic status a wrong payload deserves.
+// to act on, and it survives both the domain wrapper and the applier wrapper. A
+// Postgres constraint that the domain path left untranslated is read from its
+// SQLSTATE code, which states what the payload did without depending on the wording
+// of a message. The substring scan below is a last resort for plain fmt.Errorf errors
+// that carry neither a sentinel nor a constraint code; it is fragile by construction,
+// because it depends on how a message happens to read, and it only reports the generic
+// status a wrong payload deserves.
 func (s *Service) mapDomainError(err error) MutationStatus {
 	// The client read a version that no longer matches, so it has to pull the
 	// entity and replay the change against the new one.
@@ -262,6 +273,21 @@ func (s *Service) mapDomainError(err error) MutationStatus {
 	var photoErr *photos.AppError
 	if errors.As(err, &photoErr) {
 		return statusFromHTTPStatus(photoErr.Status)
+	}
+
+	// A constraint that the domain path did not translate is still a fact about the
+	// payload, not a server fault: a create retried onto an identity that already
+	// exists, or a reference to an entity that is not there.
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		switch pgErr.Code {
+		case "23505": // unique or primary key: the identity is already taken
+			return StatusConflict
+		case "23503": // foreign key: the referenced entity does not belong to this user
+			return StatusDependencyMissing
+		case "23514": // check constraint: a value the schema rejects
+			return StatusValidationError
+		}
 	}
 
 	errStr := lowercase(err.Error())
