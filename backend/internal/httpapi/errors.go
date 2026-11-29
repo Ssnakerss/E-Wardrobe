@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 )
@@ -84,13 +85,16 @@ func CSRFExpired(message string) *AppError {
 	return NewAppError("csrf_token_expired", message, 419)
 }
 
-// WriteError writes an AppError as a JSON response.
+// WriteError writes an error as a JSON response.
+//
+// errors.As is used instead of a type switch: a transport error that a helper
+// wrapped with %w must still be answered with the code and status it carries, and
+// anything else is a server fault, so it gets the generic 500. Errors from the
+// domain packages are converted to AppError by the handler that calls them, which
+// keeps this function free of imports from the packages it serves.
 func WriteError(w http.ResponseWriter, err error) {
 	var appErr *AppError
-	switch e := err.(type) {
-	case *AppError:
-		appErr = e
-	default:
+	if !errors.As(err, &appErr) {
 		appErr = &AppError{
 			Code:    "internal_error",
 			Message: "An unexpected error occurred",
