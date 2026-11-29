@@ -31,6 +31,12 @@ node_modules/
 *.log
 *.tmp
 
+# --- Operator notes kept out of the repository ---
+# Local fix trackers carry dev-DB credentials, so they stay uncommitted. The plan
+# document fix_20261126.md is tracked and holds no credentials; if a future tracker
+# is meant to be committed, strip the credentials first and add it with `git add -f`.
+/fix_20261129.md
+
 # --- OS ---
 .DS_Store
 Thumbs.db
