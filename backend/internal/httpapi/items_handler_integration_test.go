@@ -397,6 +397,41 @@ func TestIntegrationRESTArchiveThenDeleteTombstonesAndJournalsOnce(t *testing.T)
 	require.Equal(t, int64(3), db.requireJournalConsistent(t))
 }
 
+// TestIntegrationRESTArchiveTwiceIsChargedAsAChange pins the archive semantics the project
+// settled on: the request states a target state, and an accepted request counts as a change
+// even when the item was already in that state, so a screen that taps the toggle twice costs
+// two versions and two journal records. The version is what keeps this safe: a repeat that
+// carries the version the item no longer has is a conflict, not another change.
+func TestIntegrationRESTArchiveTwiceIsChargedAsAChange(t *testing.T) {
+	db := newRESTIntegrationDB(t)
+
+	_, itemID := db.createViaHandler(t, "Шапка")
+
+	first := db.call(t, db.handler.archiveItem, http.MethodPost, "/api/items/"+itemID.String()+"/archive",
+		`{"base_version": 1, "archived": true}`, map[string]string{"itemId": itemID.String()})
+	require.Equal(t, http.StatusOK, first.Code, "body: %s", first.Body.String())
+	require.Equal(t, float64(2), decodeObject(t, first)["version"])
+
+	second := db.call(t, db.handler.archiveItem, http.MethodPost, "/api/items/"+itemID.String()+"/archive",
+		`{"base_version": 2, "archived": true}`, map[string]string{"itemId": itemID.String()})
+	require.Equal(t, http.StatusOK, second.Code, "body: %s", second.Body.String())
+
+	repeated := decodeObject(t, second)
+	require.Equal(t, float64(3), repeated["version"],
+		"the accepted repeat is charged as a change, not swallowed as a no-op")
+	require.NotNil(t, repeated["archived_at"])
+
+	stale := db.call(t, db.handler.archiveItem, http.MethodPost, "/api/items/"+itemID.String()+"/archive",
+		`{"base_version": 2, "archived": true}`, map[string]string{"itemId": itemID.String()})
+	require.Equal(t, http.StatusConflict, stale.Code,
+		"a repeat that did not pick up the new version has to pull and replay: %s", stale.Body.String())
+
+	versions, rowVersion, _ := db.itemVersions(t, itemID)
+	require.Equal(t, int64(3), rowVersion)
+	require.Equal(t, []int64{1, 2, 3}, versions, "one record per accepted archive, none for the rejected one")
+	require.Equal(t, int64(3), db.requireJournalConsistent(t))
+}
+
 // TestIntegrationRESTArchiveRejectsMissingVersion keeps the archive endpoint on the same
 // rule as the patch endpoint: without a version there is no guard to check.
 func TestIntegrationRESTArchiveRejectsMissingVersion(t *testing.T) {

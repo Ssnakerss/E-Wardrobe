@@ -555,6 +555,72 @@ func TestIntegrationArchiveAndDeleteJournalEachChangeOnce(t *testing.T) {
 	require.Equal(t, int64(3), db.requireJournalConsistent(t, db.userA))
 }
 
+// TestIntegrationArchiveTwiceIsAcceptedAsAChange pins the semantics the project settled on:
+// an archive mutation states a target state, and an accepted mutation counts as a change even
+// when the item already held that state. What makes that rule safe is that the guard is the
+// version, not the state: a client that repeats the mutation without the new version it was
+// just given gets a conflict instead of a silent second change.
+func TestIntegrationArchiveTwiceIsAcceptedAsAChange(t *testing.T) {
+	db := newIntegrationDB(t)
+
+	itemID := uuid.New()
+	created := db.pushOne(t, Mutation{
+		MutationID:  uuid.New(),
+		Entity:      "item",
+		EntityID:    itemID,
+		Operation:   "create",
+		BaseVersion: 0,
+		Payload:     itemCreatePayload(itemID, db.category),
+	})
+	require.Equal(t, int64(1), created.EntityVersion)
+
+	first := db.pushOne(t, Mutation{
+		MutationID:  uuid.New(),
+		Entity:      "item",
+		EntityID:    itemID,
+		Operation:   "archive",
+		BaseVersion: 1,
+		Payload:     map[string]any{"entity_id": itemID.String()},
+	})
+	require.Equal(t, StatusApplied, first.Status, first.Error)
+	require.Equal(t, int64(2), first.EntityVersion)
+
+	second := db.pushOne(t, Mutation{
+		MutationID:  uuid.New(),
+		Entity:      "item",
+		EntityID:    itemID,
+		Operation:   "archive",
+		BaseVersion: 2,
+		Payload:     map[string]any{"entity_id": itemID.String()},
+	})
+	require.Equal(t, StatusApplied, second.Status, second.Error)
+	require.Equal(t, int64(3), second.EntityVersion,
+		"an accepted archive of an already archived item is a change, not a no-op")
+
+	stale := db.pushOne(t, Mutation{
+		MutationID:  uuid.New(),
+		Entity:      "item",
+		EntityID:    itemID,
+		Operation:   "archive",
+		BaseVersion: 2,
+		Payload:     map[string]any{"entity_id": itemID.String()},
+	})
+	require.Equal(t, StatusConflict, stale.Status,
+		"a repeat that did not pick up the new version must not become a third change")
+
+	version, _, isArchived, _ := db.itemRow(t, itemID)
+	require.Equal(t, int64(3), version)
+	require.True(t, isArchived)
+
+	rows := recordsFor(db.journalRows(t, db.userA), "item", itemID)
+	require.Equal(t, []string{"upsert", "upsert", "upsert"},
+		[]string{rows[0].Operation, rows[1].Operation, rows[2].Operation},
+		"each accepted archive wrote its own record")
+	require.Equal(t, []int64{1, 2, 3}, []int64{rows[0].Version, rows[1].Version, rows[2].Version})
+	require.Equal(t, int64(3), db.requireJournalConsistent(t, db.userA),
+		"the rejected repeat left nothing behind")
+}
+
 // TestIntegrationCategoryMutationReachesTheJournal is D17. Category mutations used to
 // write through the repository, so the row appeared on the server and no pull ever
 // delivered it to any device. The service writes the record, so the category now comes

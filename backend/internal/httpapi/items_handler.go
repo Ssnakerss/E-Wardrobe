@@ -250,6 +250,11 @@ type archiveItemRequest struct {
 }
 
 // archiveItem handles POST /items/{itemId}/archive.
+//
+// The body states a target state, so the handler picks Archive or Unarchive rather than
+// flipping a flag, and a client may send the same state twice. An accepted request is
+// charged as a change either way — see Service.Archive for why the version, and not the
+// archived_at column, is what decides whether this request is allowed to write.
 func (h *itemHandler) archiveItem(w http.ResponseWriter, r *http.Request) {
 	userID := GetUserIDFromContext(r)
 

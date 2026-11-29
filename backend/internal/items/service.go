@@ -254,6 +254,17 @@ func (s *Service) SoftDelete(ctx context.Context, exec database.Executor, id, us
 }
 
 // Archive marks an item as archived.
+//
+// The caller states a target state, and an accepted call is recorded as a change even when
+// the item already held that state: the version bumps and the journal gets a record. What
+// keeps a repeated request from becoming an endless chain of changes is the version guard,
+// not a state comparison — a resend that still carries the version the item no longer has
+// gets ErrVersionConflict, which is the same answer any other losing write gets. Comparing
+// archived_at instead would swallow the change silently, tell the client nothing about
+// whether the server stored anything, and let two devices that both toggled the flag
+// overwrite each other's history. This is a settled project decision, pinned by
+// TestIntegrationRESTArchiveTwiceIsChargedAsAChange and
+// TestIntegrationArchiveTwiceIsAcceptedAsAChange.
 func (s *Service) Archive(ctx context.Context, exec database.Executor, id, userID uuid.UUID, version int64) (Item, error) {
 	if version < 1 {
 		return Item{}, ValidationError("version is required and must be greater than or equal to 1")
@@ -294,7 +305,9 @@ func (s *Service) Archive(ctx context.Context, exec database.Executor, id, userI
 	return item, nil
 }
 
-// Unarchive removes the archive flag from an item.
+// Unarchive removes the archive flag from an item. It follows the same rule as Archive:
+// the guard is the version, and an accepted call bumps and journals even if the item was
+// already unarchived.
 func (s *Service) Unarchive(ctx context.Context, exec database.Executor, id, userID uuid.UUID, version int64) (Item, error) {
 	if version < 1 {
 		return Item{}, ValidationError("version is required and must be greater than or equal to 1")
