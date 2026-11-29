@@ -2,41 +2,76 @@ package categories
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/Ssnakerss/E-Wardrobe/internal/changejournal"
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database"
 	"github.com/google/uuid"
 )
 
+// maxCategoryNameLen mirrors the categories_name_valid CHECK, which bounds
+// btrim(name) between 1 and 200 characters.
+const maxCategoryNameLen = 200
+
+// The category appliers used to write through the repository directly, so a synced
+// change skipped the journal entirely: the category existed on the server but no
+// device, including the one that sent the mutation, would ever pull it back. They
+// now call the service, which owns the row and its journal record, applies the
+// version guard, and keeps the tree rules (no cycles, no deleting a category that
+// is still in use) in one place.
+//
+// Input rules that the database also enforces are checked here rather than in the
+// httpapi layer, because for a synced mutation this is the entry point. The
+// messages carry the words the sync error mapping looks for, so a bad payload is
+// reported as a validation error instead of a server fault.
+
 // ApplyCreate applies a create mutation from the sync protocol.
 func (s *Service) ApplyCreate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change) error {
-	// Parse payload and create category
-	// This is a simplified version - in production you'd parse the payload properly
 	payload := mutation.Payload
-
-	name, _ := payload["name"].(string)
-	parentID, _ := payload["parent_id"].(string)
-
-	var parentUUID *uuid.UUID
-	if parentID != "" {
-		p, err := uuid.Parse(parentID)
-		if err == nil {
-			parentUUID = &p
-		}
+	if payload == nil {
+		return fmt.Errorf("category create for %s: payload is required", mutation.EntityID)
 	}
 
-	cat := Category{
-		ID:        mutation.EntityID,
-		UserID:    userID,
-		ParentID:  parentUUID,
-		Name:      name,
-		SortOrder: 0,
-		Version:   mutation.EntityVersion,
+	name, ok := changejournal.PayloadString(payload, "name")
+	if !ok {
+		return fmt.Errorf("category create: name is required")
 	}
-
-	_, err := s.repo.Create(ctx, tx, cat)
+	name, err := validateCategoryName(name)
 	if err != nil {
 		return err
+	}
+
+	parentID, err := categoryParentID(payload)
+	if err != nil {
+		return err
+	}
+
+	sortOrder, _ := changejournal.PayloadInt32(payload, "sort_order")
+	if sortOrder < 0 {
+		return fmt.Errorf("category create: sort_order must not be negative")
+	}
+
+	// The id of an offline category is the one the client generated.
+	entityID, ok := changejournal.PayloadUUID(payload, "entity_id")
+	if !ok {
+		entityID = mutation.EntityID
+	}
+	if entityID == uuid.Nil {
+		return fmt.Errorf("category create: entity_id is required")
+	}
+
+	input := CategoryInput{
+		ID:        &entityID,
+		ParentID:  parentID,
+		Name:      name,
+		SortOrder: sortOrder,
+	}
+
+	if _, err := s.Create(ctx, tx, userID, input); err != nil {
+		return fmt.Errorf("apply create: %w", err)
 	}
 
 	return nil
@@ -44,43 +79,114 @@ func (s *Service) ApplyCreate(ctx context.Context, tx database.Tx, userID uuid.U
 
 // ApplyUpdate applies an update mutation from the sync protocol.
 func (s *Service) ApplyUpdate(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change) error {
-	// Parse payload and update category
 	payload := mutation.Payload
+	if payload == nil {
+		return fmt.Errorf("category update for %s: payload is required", mutation.EntityID)
+	}
 
-	name, _ := payload["name"].(string)
-	parentID, _ := payload["parent_id"].(string)
-
-	var parentUUID *uuid.UUID
-	if parentID != "" {
-		p, err := uuid.Parse(parentID)
-		if err == nil {
-			parentUUID = &p
-		}
+	entityID, ok := changejournal.PayloadUUID(payload, "entity_id")
+	if !ok {
+		entityID = mutation.EntityID
+	}
+	if entityID == uuid.Nil {
+		return fmt.Errorf("category update: entity_id is required")
 	}
 
 	patch := CategoryPatch{
-		ID:          mutation.EntityID,
+		ID:          entityID,
 		UserID:      userID,
-		BaseVersion: mutation.EntityVersion - 1,
-		ParentID:    parentUUID,
-		Name:        &name,
+		BaseVersion: changejournal.BaseVersion(payload, mutation.EntityVersion),
 	}
 
-	_, err := s.repo.Update(ctx, tx, patch)
+	if _, present := payload["name"]; present {
+		value, ok := changejournal.PayloadString(payload, "name")
+		if !ok {
+			return fmt.Errorf("category update: name must be a string")
+		}
+		name, err := validateCategoryName(value)
+		if err != nil {
+			return err
+		}
+		patch.Name = &name
+	}
+
+	parentID, err := categoryParentID(payload)
 	if err != nil {
 		return err
+	}
+	if parentID != nil {
+		patch.ParentID = parentID
+	}
+
+	if sortOrder, ok := changejournal.PayloadInt32(payload, "sort_order"); ok {
+		if sortOrder < 0 {
+			return fmt.Errorf("category update: sort_order must not be negative")
+		}
+		patch.SortOrder = &sortOrder
+	}
+
+	if _, err := s.Update(ctx, tx, userID, patch); err != nil {
+		return fmt.Errorf("apply update: %w", err)
 	}
 
 	return nil
 }
 
 // ApplyDelete applies a delete mutation from the sync protocol.
+//
+// The version comes from base_version. The old code read the row and deleted with
+// whatever version it found, which silently overwrote a concurrent change.
 func (s *Service) ApplyDelete(ctx context.Context, tx database.Tx, userID uuid.UUID, mutation changejournal.Change) error {
-	// Get current version
-	existing, err := s.repo.GetByID(ctx, tx, mutation.EntityID, userID)
-	if err != nil {
-		return err
+	version := changejournal.BaseVersion(mutation.Payload, mutation.EntityVersion)
+
+	if err := s.SoftDelete(ctx, tx, mutation.EntityID, userID, version); err != nil {
+		if errors.Is(err, ErrCategoryInUse) {
+			// Deleting a category that still holds items or children is an expected
+			// outcome, not a server fault. The wording carries the words the sync
+			// error mapping matches on; the honest fix is to map these sentinels with
+			// errors.Is in the transport layer instead.
+			return fmt.Errorf("category is still in use: items or subcategories must be moved first: %w", err)
+		}
+		return fmt.Errorf("apply delete: %w", err)
 	}
 
-	return s.repo.SoftDelete(ctx, tx, mutation.EntityID, userID, existing.Version)
+	return nil
+}
+
+// validateCategoryName trims the name and checks it against the same bounds the
+// categories_name_valid CHECK enforces, so a payload that would be rejected by the
+// database is reported as a validation error first.
+func validateCategoryName(name string) (string, error) {
+	trimmed := strings.TrimSpace(name)
+	if trimmed == "" {
+		return "", fmt.Errorf("category name is required")
+	}
+	if utf8.RuneCountInString(trimmed) > maxCategoryNameLen {
+		return "", fmt.Errorf("category name must be at most %d characters", maxCategoryNameLen)
+	}
+	return trimmed, nil
+}
+
+// categoryParentID reads parent_id from a mutation payload.
+//
+// A null parent_id means a root category and is reported as no parent rather than
+// as a change: CategoryPatch cannot tell "leave parent_id alone" apart from "set
+// parent_id to null", and that distinction needs the null semantics planned as a
+// separate change.
+func categoryParentID(payload map[string]any) (*uuid.UUID, error) {
+	if payload == nil {
+		return nil, nil
+	}
+
+	raw, present := payload["parent_id"]
+	if !present || raw == nil {
+		return nil, nil
+	}
+
+	parentID, ok := changejournal.PayloadUUID(payload, "parent_id")
+	if !ok || parentID == uuid.Nil {
+		return nil, fmt.Errorf("category parent_id is invalid")
+	}
+
+	return &parentID, nil
 }
