@@ -269,6 +269,18 @@ func (s *Service) UpdatePhotoOrderBatch(ctx context.Context, exec database.Execu
 			// A photo of another item is reported as missing for the same reason.
 			return fmt.Errorf("photo %s: %w", order.ID, ErrPhotoNotFound)
 		}
+
+		guard := order.Version
+		if guard < 1 {
+			// The reorder body does not always name a version per photo. The row was
+			// just read inside this transaction, so guarding on that version keeps the
+			// batch isolated without forcing every client to track photo versions.
+			guard = photo.Version
+		}
+		if guard != photo.Version {
+			return fmt.Errorf("photo %s version %d, current version %d: %w", order.ID, guard, photo.Version, ErrVersionConflict)
+		}
+
 		if photo.SortOrder == order.SortOrder {
 			// Nothing to do: no version bump and no journal record for a no-op.
 			continue

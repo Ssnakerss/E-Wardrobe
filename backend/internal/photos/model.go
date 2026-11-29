@@ -63,10 +63,15 @@ type PhotoPatch struct {
 	ProcessingError *string
 }
 
-// PhotoOrder represents a requested sort order change.
+// PhotoOrder is one entry of a batch reorder.
+//
+// Version is the version the client read for that photo. It stays 0 when the caller
+// has none, and the service then guards on the version the row has inside the same
+// transaction, so a reorder cannot overwrite a change made in another request.
 type PhotoOrder struct {
 	ID        uuid.UUID
 	SortOrder int32
+	Version   int64
 }
 
 // PhotoContent represents decoded image data with metadata.
