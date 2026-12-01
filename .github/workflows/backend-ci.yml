@@ -40,6 +40,12 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v4
+        with:
+          version: latest
+          working-directory: backend
+
       - name: Run tests
         run: go test -race -coverprofile=coverage.out ./...
 
