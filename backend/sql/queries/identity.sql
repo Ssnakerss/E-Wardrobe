@@ -48,6 +48,14 @@ SET revoked_at = now()
 WHERE id = $1 AND used_at IS NULL AND revoked_at IS NULL
 RETURNING *;
 
+-- name: ListInvitations :many
+-- Operator listing: token_hash is deliberately absent, it is a secret that only
+-- the redemption path needs and it is useless once printed.
+SELECT id, email, expires_at, used_at, used_by_user_id, revoked_at, created_by, created_at
+FROM invitations
+ORDER BY created_at DESC
+LIMIT $1;
+
 -- name: CreateSession :one
 INSERT INTO sessions (
     id, user_id, token_hash, csrf_token_hash, client, device_name, expires_at

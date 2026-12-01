@@ -2,7 +2,9 @@ package sqlc
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -179,6 +181,56 @@ func (q *Queries) RevokeInvitation(ctx context.Context, id uuid.UUID) (Invitatio
 		return Invitation{}, notFoundIfNoRows(err)
 	}
 	return i, nil
+}
+
+// ListInvitationsRow mirrors the columns ListInvitations selects. token_hash is
+// deliberately absent: it is a secret needed only to redeem an invitation, and a
+// listing that returned it would turn every operator terminal into a leak.
+type ListInvitationsRow struct {
+	ID           uuid.UUID
+	Email        sql.NullString
+	ExpiresAt    time.Time
+	UsedAt       sql.NullTime
+	UsedByUserID *uuid.UUID
+	RevokedAt    sql.NullTime
+	CreatedBy    string
+	CreatedAt    time.Time
+}
+
+const listInvitationsSQL = `-- name: ListInvitations :many
+SELECT id, email, expires_at, used_at, used_by_user_id, revoked_at, created_by, created_at
+FROM invitations
+ORDER BY created_at DESC
+LIMIT $1`
+
+func (q *Queries) ListInvitations(ctx context.Context, limit int64) ([]ListInvitationsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listInvitationsSQL, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var items []ListInvitationsRow
+	for rows.Next() {
+		var i ListInvitationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.ExpiresAt,
+			&i.UsedAt,
+			&i.UsedByUserID,
+			&i.RevokedAt,
+			&i.CreatedBy,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const createSessionSQL = `-- name: CreateSession :one

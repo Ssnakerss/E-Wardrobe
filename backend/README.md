@@ -148,6 +148,37 @@ make run
 # or: go run ./cmd/server
 ```
 
+### Operator CLI
+
+`cmd/wardrobe` is the operator's tool for the two operations that deliberately
+have no public HTTP endpoint: issuing an invitation, and handing a password
+recovery link to a user who can no longer sign in.
+
+```bash
+export DATABASE_URL=postgres://...      # the same DSN the server uses
+
+wardrobe invite create -email alice@example.com -expires 72h
+wardrobe invite list
+wardrobe invite revoke -token <the-token-create-printed>
+wardrobe recovery create -email alice@example.com -expires 2h
+```
+
+Notes:
+
+- **A token is printed exactly once.** Only its hash is stored, so `invite list`
+  shows IDs, e-mails and status but never a token: keep the output of
+  `invite create` until the invited user has registered.
+- `-email` on `invite create` is optional — without it the invitation can be
+  redeemed by anyone who learns the token.
+- A token can only be revoked by its own value, which is why the output of
+  `invite create` and the registration link are the things to keep.
+- `recovery create` works only for a registered account; a new person needs an
+  invitation. The command warns when the account status is not `active`, because
+  resetting a password does not re-enable a disabled account.
+- The CLI does not touch the schema. Point it at a database the server has
+  already migrated, or run `make migrate-up` first.
+- Exit status: `2` for a mistake in the command line, `1` for a failed operation.
+
 ### Generate Queries
 
 ```bash
