@@ -1,4 +1,4 @@
-.PHONY: build run migrate-up migrate-down migrate-status migrate-create test test-race sqlc-gen lint docker-up docker-down web-copy
+.PHONY: build run migrate-up migrate-down migrate-status migrate-create test test-race sqlc-gen sqlc-check lint docker-up docker-down web-copy
 
 MODULE  := github.com/Ssnakerss/E-Wardrobe
 SERVER  := ./cmd/server
@@ -51,8 +51,23 @@ test:
 test-race:
 	go test -race -count=1 -run TestRace ./...
 
-sqlc-gen:
-	sqlc generate
+# sqlc is pinned by hand rather than by a go.mod `tool` directive: v1.29.0 is
+# the version whose output is committed under internal/platform/database/sqlc.
+# Install it with CGO_ENABLED=0, because pg_query_go otherwise links
+# libpg_query through cgo and fails on the MinGW toolchain (undefined
+# reference to __stack_chk_fail). A `tool` directive would pull sqlc's own
+# dependency graph (grpc, cel-go, wazero) into go.mod and bump pgx along the
+# way, which is not worth the review noise in a change that only regenerates
+# query code.
+SQLC      := sqlc
+SQLC_WANT := v1.29.0
+
+sqlc-gen: sqlc-check
+	$(SQLC) generate
+
+sqlc-check:
+	@test -n "$(SQLC_WANT)" || { echo "SQLC_WANT is not set"; exit 1; }
+	@$(SQLC) version | grep -q "$(SQLC_WANT)" || { echo "sqlc $(SQLC_WANT) required; install with: CGO_ENABLED=0 go install github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_WANT)"; exit 1; }
 
 lint:
 	golangci-lint run ./...

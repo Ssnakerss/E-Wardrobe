@@ -21,10 +21,10 @@ func TestHashPassword_DifferentPasswords(t *testing.T) {
 }
 
 func TestHashPassword_SamePasswordDifferentHashes(t *testing.T) {
-	h1, err := HashPassword("12qwaszx12qwaszx")
+	h1, err := HashPassword("longpassphrasetest")
 	require.NoError(t, err)
 
-	h2, err := HashPassword("12qwaszx12qwaszx!@")
+	h2, err := HashPassword("longpassphrasetest!@")
 	require.NoError(t, err)
 
 	// Hashes should differ due to random salt

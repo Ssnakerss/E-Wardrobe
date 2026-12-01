@@ -2,9 +2,7 @@ package photos
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
-	"time"
 
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database"
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database/sqlc"
@@ -21,39 +19,10 @@ func NewRepository(pool *database.Pool) *Repository {
 	return &Repository{pool: pool}
 }
 
-// Create inserts a new photo metadata record.
+// Create inserts a new photo metadata record. Nullable columns travel as the
+// domain pointers, which the generated code maps to SQL NULL.
 func (r *Repository) Create(ctx context.Context, exec database.Executor, photo Photo) (Photo, error) {
 	q := sqlc.NewFromExecutor(exec)
-
-	var objectKeySQL sql.NullString
-	if photo.ObjectKey != nil {
-		objectKeySQL = sql.NullString{String: *photo.ObjectKey, Valid: true}
-	}
-
-	var thumbnailKeySQL sql.NullString
-	if photo.ThumbnailKey != nil {
-		thumbnailKeySQL = sql.NullString{String: *photo.ThumbnailKey, Valid: true}
-	}
-
-	var mimeTypeSQL sql.NullString
-	if photo.MimeType != nil {
-		mimeTypeSQL = sql.NullString{String: *photo.MimeType, Valid: true}
-	}
-
-	var sizeBytesSQL sql.NullInt64
-	if photo.SizeBytes != nil {
-		sizeBytesSQL = sql.NullInt64{Int64: *photo.SizeBytes, Valid: true}
-	}
-
-	var widthSQL sql.NullInt32
-	if photo.Width != nil {
-		widthSQL = sql.NullInt32{Int32: *photo.Width, Valid: true}
-	}
-
-	var heightSQL sql.NullInt32
-	if photo.Height != nil {
-		heightSQL = sql.NullInt32{Int32: *photo.Height, Valid: true}
-	}
 
 	p, err := q.CreatePhoto(ctx, sqlc.CreatePhotoParams{
 		ID:           photo.ID,
@@ -61,12 +30,13 @@ func (r *Repository) Create(ctx context.Context, exec database.Executor, photo P
 		UserID:       photo.UserID,
 		SortOrder:    photo.SortOrder,
 		Status:       string(photo.Status),
-		ObjectKey:    objectKeySQL,
-		ThumbnailKey: thumbnailKeySQL,
-		MimeType:     mimeTypeSQL,
-		SizeBytes:    sizeBytesSQL,
-		Width:        widthSQL,
-		Height:       heightSQL,
+		ObjectKey:    photo.ObjectKey,
+		ThumbnailKey: photo.ThumbnailKey,
+		MimeType:     photo.MimeType,
+		SizeBytes:    photo.SizeBytes,
+		Width:        photo.Width,
+		Height:       photo.Height,
+		ContentHash:  photo.ContentHash,
 		Version:      photo.Version,
 	})
 	if err != nil {
@@ -111,56 +81,38 @@ func (r *Repository) GetByItem(ctx context.Context, exec database.Executor, item
 	return result, nil
 }
 
-// Update updates a photo metadata record.
-func (r *Repository) Update(ctx context.Context, exec database.Executor, patch PhotoPatch) (Photo, error) {
+// Update updates a photo metadata record with a version check.
+//
+// userID is passed separately because the owner of the row is never derived from
+// the payload being written. patch.ID is the photo id, and using it as the owner
+// made every UPDATE match zero rows.
+//
+// A nil pointer means "absent" and arrives as SQL NULL, which the COALESCE in
+// UpdatePhoto reads as "keep the stored value".
+func (r *Repository) Update(ctx context.Context, exec database.Executor, userID uuid.UUID, patch PhotoPatch) (Photo, error) {
 	q := sqlc.NewFromExecutor(exec)
 
-	var statusSQL sql.NullString
+	// Status is stored as text but the domain keeps it as its own type, so this is
+	// the one field that needs a conversion rather than a pass-through.
+	var status *string
 	if patch.Status != nil {
-		statusSQL = sql.NullString{String: string(*patch.Status), Valid: true}
-	}
-
-	var objectKeySQL sql.NullString
-	if patch.ObjectKey != nil {
-		objectKeySQL = sql.NullString{String: *patch.ObjectKey, Valid: true}
-	}
-
-	var thumbnailKeySQL sql.NullString
-	if patch.ThumbnailKey != nil {
-		thumbnailKeySQL = sql.NullString{String: *patch.ThumbnailKey, Valid: true}
-	}
-
-	var mimeTypeSQL sql.NullString
-	if patch.MimeType != nil {
-		mimeTypeSQL = sql.NullString{String: *patch.MimeType, Valid: true}
-	}
-
-	var sizeBytesSQL sql.NullInt64
-	if patch.SizeBytes != nil {
-		sizeBytesSQL = sql.NullInt64{Int64: *patch.SizeBytes, Valid: true}
-	}
-
-	var widthSQL sql.NullInt32
-	if patch.Width != nil {
-		widthSQL = sql.NullInt32{Int32: *patch.Width, Valid: true}
-	}
-
-	var heightSQL sql.NullInt32
-	if patch.Height != nil {
-		heightSQL = sql.NullInt32{Int32: *patch.Height, Valid: true}
+		s := string(*patch.Status)
+		status = &s
 	}
 
 	p, err := q.UpdatePhoto(ctx, sqlc.UpdatePhotoParams{
-		ID:             patch.ID,
-		UserID:         patch.ID,
-		Status:         statusSQL,
-		ObjectKey:      objectKeySQL,
-		ThumbnailKey:   thumbnailKeySQL,
-		MimeType:       mimeTypeSQL,
-		SizeBytes:      sizeBytesSQL,
-		Width:          widthSQL,
-		Height:         heightSQL,
-		Version:        patch.BaseVersion,
+		ID:              patch.ID,
+		UserID:          userID,
+		Status:          status,
+		ObjectKey:       patch.ObjectKey,
+		ThumbnailKey:    patch.ThumbnailKey,
+		MimeType:        patch.MimeType,
+		SizeBytes:       patch.SizeBytes,
+		Width:           patch.Width,
+		Height:          patch.Height,
+		ContentHash:     patch.ContentHash,
+		ProcessingError: patch.ProcessingError,
+		Version:         patch.BaseVersion,
 	})
 	if err != nil {
 		return Photo{}, fmt.Errorf("update photo: %w", err)
@@ -202,53 +154,27 @@ func (r *Repository) UpdateSortOrder(ctx context.Context, exec database.Executor
 	return toPhoto(p), nil
 }
 
-// toPhoto converts sqlc.Photo to domain Photo.
-func toPhoto(p sqlc.Photo) Photo {
+// toPhoto converts the generated row to domain Photo. The generated model is
+// named after the table, item_photos, and uses pointers for nullable columns,
+// which is what the domain type stores.
+func toPhoto(p sqlc.ItemPhoto) Photo {
 	return Photo{
-		ID:             p.ID,
-		ItemID:         p.ItemID,
-		UserID:         p.UserID,
-		SortOrder:      p.SortOrder,
-		Status:         PhotoStatus(p.Status),
-		ObjectKey:      nullableStringFromSQL(p.ObjectKey),
-		ThumbnailKey:   nullableStringFromSQL(p.ThumbnailKey),
-		MimeType:       nullableStringFromSQL(p.MimeType),
-		SizeBytes:      nullableInt64FromSQL(p.SizeBytes),
-		Width:          nullableInt32FromSQL(p.Width),
-		Height:         nullableInt32FromSQL(p.Height),
-		ContentHash:    nullableStringFromSQL(p.ContentHash),
-		ProcessingError: nullableStringFromSQL(p.ProcessingError),
-		Version:        p.Version,
-		DeletedAt:      nullableTimeFromSQL(p.DeletedAt),
-		CreatedAt:      p.CreatedAt,
-		UpdatedAt:      p.UpdatedAt,
+		ID:              p.ID,
+		ItemID:          p.ItemID,
+		UserID:          p.UserID,
+		SortOrder:       p.SortOrder,
+		Status:          PhotoStatus(p.Status),
+		ObjectKey:       p.ObjectKey,
+		ThumbnailKey:    p.ThumbnailKey,
+		MimeType:        p.MimeType,
+		SizeBytes:       p.SizeBytes,
+		Width:           p.Width,
+		Height:          p.Height,
+		ContentHash:     p.ContentHash,
+		ProcessingError: p.ProcessingError,
+		Version:         p.Version,
+		DeletedAt:       p.DeletedAt,
+		CreatedAt:       p.CreatedAt,
+		UpdatedAt:       p.UpdatedAt,
 	}
-}
-
-func nullableStringFromSQL(s sql.NullString) *string {
-	if !s.Valid {
-		return nil
-	}
-	return &s.String
-}
-
-func nullableInt64FromSQL(n sql.NullInt64) *int64 {
-	if !n.Valid {
-		return nil
-	}
-	return &n.Int64
-}
-
-func nullableInt32FromSQL(n sql.NullInt32) *int32 {
-	if !n.Valid {
-		return nil
-	}
-	return &n.Int32
-}
-
-func nullableTimeFromSQL(t sql.NullTime) *time.Time {
-	if !t.Valid {
-		return nil
-	}
-	return &t.Time
 }

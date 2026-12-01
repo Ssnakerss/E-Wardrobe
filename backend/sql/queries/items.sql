@@ -16,27 +16,33 @@ WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL
 LIMIT 1;
 
 -- name: UpdateItem :one
+-- Every column goes through COALESCE so that an absent field keeps the stored
+-- value. The previous version assigned brand/description/... directly, which
+-- nulled out every field a partial PATCH did not send.
+-- sqlc.narg marks a parameter nullable, so the generated Go field stays a pointer
+-- even for a NOT NULL column: nil is how the caller says "absent", and a plain
+-- string could never carry that.
 UPDATE items
 SET
-    category_id = COALESCE($3, category_id),
-    name = COALESCE($4, name),
-    brand = $5,
-    description = $6,
-    purchase_year = $7,
-    purchase_price = $8,
-    price_currency = $9,
-    purchase_place = $10,
-    condition_rating = $11,
-    preference_rating = $12,
-    last_worn_on = $13,
-    storage_location = $14,
-    season = $15,
-    color = $16,
-    size = $17,
-    status = COALESCE($18, status),
+    category_id = COALESCE(sqlc.narg(category_id), category_id),
+    name = COALESCE(sqlc.narg(name), name),
+    brand = COALESCE(sqlc.narg(brand), brand),
+    description = COALESCE(sqlc.narg(description), description),
+    purchase_year = COALESCE(sqlc.narg(purchase_year), purchase_year),
+    purchase_price = COALESCE(sqlc.narg(purchase_price), purchase_price),
+    price_currency = COALESCE(sqlc.narg(price_currency), price_currency),
+    purchase_place = COALESCE(sqlc.narg(purchase_place), purchase_place),
+    condition_rating = COALESCE(sqlc.narg(condition_rating), condition_rating),
+    preference_rating = COALESCE(sqlc.narg(preference_rating), preference_rating),
+    last_worn_on = COALESCE(sqlc.narg(last_worn_on), last_worn_on),
+    storage_location = COALESCE(sqlc.narg(storage_location), storage_location),
+    season = COALESCE(sqlc.narg(season), season),
+    color = COALESCE(sqlc.narg(color), color),
+    size = COALESCE(sqlc.narg(size), size),
+    status = COALESCE(sqlc.narg(status), status),
     version = version + 1,
     updated_at = now()
-WHERE id = $1 AND user_id = $2 AND version = $19
+WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id) AND version = sqlc.arg(version)
 RETURNING *;
 
 -- name: SoftDeleteItem :one
@@ -58,42 +64,43 @@ WHERE id = $1 AND user_id = $2 AND version = $3
 RETURNING *;
 
 -- name: ListItems :many
+-- Every filter except the user and the archive switch is optional and reaches the
+-- database as SQL NULL; sqlc.narg is what keeps those parameters nullable.
 SELECT * FROM items
-WHERE user_id = $1
+WHERE user_id = sqlc.arg(user_id)
   AND deleted_at IS NULL
-  AND ($7::boolean IS FALSE OR archived_at IS NULL)
-  AND ($2::uuid IS NULL OR category_id = $2 OR category_id IN (
-      SELECT id FROM categories WHERE user_id = $1 AND deleted_at IS NULL
-  ))
-  AND ($3::text IS NULL OR
-       LOWER(name) LIKE LOWER($3) OR
-       LOWER(brand) LIKE LOWER($3) OR
-       LOWER(description) LIKE LOWER($3))
-  AND ($4::text IS NULL OR status = $4)
-  AND ($5::text IS NULL OR season = $5)
-  AND ($6::smallint IS NULL OR condition_rating = $6)
-  AND ($10::text IS NULL OR fingerprint = $10)
+  AND (sqlc.arg(include_archived)::boolean IS FALSE OR archived_at IS NULL)
+  AND (sqlc.narg(category_id)::uuid IS NULL OR category_id = sqlc.narg(category_id))
+  AND (sqlc.narg(query)::text IS NULL OR
+       LOWER(name) LIKE LOWER(sqlc.narg(query)) OR
+       LOWER(brand) LIKE LOWER(sqlc.narg(query)) OR
+       LOWER(description) LIKE LOWER(sqlc.narg(query)))
+  AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status))
+  AND (sqlc.narg(season)::text IS NULL OR season = sqlc.narg(season))
+  AND (sqlc.narg(condition)::smallint IS NULL OR condition_rating = sqlc.narg(condition))
 ORDER BY updated_at DESC, id DESC
-LIMIT $8 OFFSET $9;
+LIMIT sqlc.arg(page_limit)::integer OFFSET sqlc.arg(page_offset)::integer;
 
 -- name: CountItems :one
+-- Same optional filters as ListItems, without the ones that only reorder or
+-- paginate the result.
 SELECT COUNT(*) FROM items
-WHERE user_id = $1
+WHERE user_id = sqlc.arg(user_id)
   AND deleted_at IS NULL
-  AND ($5::boolean IS FALSE OR archived_at IS NULL)
-  AND ($2::uuid IS NULL OR category_id = $2)
-  AND ($3::text IS NULL OR
-       LOWER(name) LIKE LOWER($3) OR
-       LOWER(brand) LIKE LOWER($3) OR
-       LOWER(description) LIKE LOWER($3))
-  AND ($4::text IS NULL OR status = $4);
+  AND (sqlc.arg(include_archived)::boolean IS FALSE OR archived_at IS NULL)
+  AND (sqlc.narg(category_id)::uuid IS NULL OR category_id = sqlc.narg(category_id))
+  AND (sqlc.narg(query)::text IS NULL OR
+       LOWER(name) LIKE LOWER(sqlc.narg(query)) OR
+       LOWER(brand) LIKE LOWER(sqlc.narg(query)) OR
+       LOWER(description) LIKE LOWER(sqlc.narg(query)))
+  AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status));
 
 -- name: ListStorageLocationSuggestions :many
 SELECT DISTINCT storage_location
 FROM items
-WHERE user_id = $1
+WHERE user_id = sqlc.arg(user_id)
   AND storage_location IS NOT NULL
   AND deleted_at IS NULL
-  AND LOWER(storage_location) LIKE LOWER('%' || $2 || '%')
+  AND LOWER(storage_location) LIKE LOWER('%' || sqlc.arg(search) || '%')
 ORDER BY storage_location
-LIMIT $3;
+LIMIT sqlc.arg(page_limit)::integer;

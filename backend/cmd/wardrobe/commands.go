@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -119,7 +118,7 @@ func listInvitations(ctx context.Context, op *operator, out io.Writer, limit int
 		limit = maxInvitationListLimit
 	}
 
-	rows, err := op.q.ListInvitations(ctx, limit)
+	rows, err := op.q.ListInvitations(ctx, int32(limit))
 	if err != nil {
 		return err
 	}
@@ -136,7 +135,7 @@ func listInvitations(ctx context.Context, op *operator, out io.Writer, limit int
 	for _, row := range rows {
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n",
 			row.CreatedAt.Format(time.RFC3339),
-			describeNullEmail(row.Email),
+			describeEmail(row.Email),
 			invitationStatus(row, now),
 			row.ExpiresAt.Format(time.RFC3339),
 			row.ID)
@@ -265,9 +264,9 @@ func oneTimeLink(baseURL, route, param, token string) (string, error) {
 // revoked one stays revoked even when it was also used before that.
 func invitationStatus(row sqlc.ListInvitationsRow, now time.Time) string {
 	switch {
-	case row.UsedAt.Valid:
+	case row.UsedAt != nil:
 		return "used"
-	case row.RevokedAt.Valid:
+	case row.RevokedAt != nil:
 		return "revoked"
 	case now.After(row.ExpiresAt):
 		return "expired"
@@ -281,11 +280,4 @@ func describeEmail(email *string) string {
 		return "(not bound to an e-mail)"
 	}
 	return *email
-}
-
-func describeNullEmail(email sql.NullString) string {
-	if !email.Valid || email.String == "" {
-		return "(not bound to an e-mail)"
-	}
-	return email.String
 }

@@ -4,14 +4,17 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"time"
 
 	"github.com/Ssnakerss/E-Wardrobe/internal/changejournal"
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database"
+	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database/sqlc"
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/storage"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // UploadPipeline handles the full photo upload lifecycle.
@@ -30,6 +33,10 @@ func NewUploadPipeline(repo *Repository, store storage.PhotoStorage, journal *ch
 // UploadPhoto performs a full upload pipeline for web clients.
 // It validates, normalizes, creates thumbnails, and saves to storage.
 func (p *UploadPipeline) UploadPhoto(ctx context.Context, userID, itemID uuid.UUID, file io.Reader, sortOrder int32) (Photo, error) {
+	if sortOrder < 0 {
+		return Photo{}, ValidationError("sort_order must be zero or greater")
+	}
+
 	// Read and validate file size
 	data, err := ReadLimited(file, MaxUploadSize)
 	if err != nil {
@@ -86,44 +93,52 @@ func (p *UploadPipeline) UploadPhoto(ctx context.Context, userID, itemID uuid.UU
 		return Photo{}, fmt.Errorf("save thumbnail: %w", err)
 	}
 
-	// Create photo metadata in transaction
-	photo := Photo{
-		ID:            photoID,
-		ItemID:        itemID,
-		UserID:        userID,
-		SortOrder:     sortOrder,
-		Status:        PhotoStatusReady,
-		ObjectKey:     &objectKey,
-		ThumbnailKey:  &thumbnailKey,
-		MimeType:      strPtr("image/jpeg"),
-		SizeBytes:     int64Ptr(int64(len(normalized))),
-		Width:         int32Ptr(int32(width)),
-		Height:        int32Ptr(int32(height)),
-		ContentHash:   &contentHash,
-		Version:       1,
-		CreatedAt:     txCreatedAt(),
-		UpdatedAt:     txCreatedAt(),
+	// Create photo metadata together with its journal record, in one transaction.
+	// Written one after the other against the pool, a failure in between leaves a
+	// photo the journal never saw, and a photo that is not in the journal is
+	// invisible to every other device.
+	newPhoto := Photo{
+		ID:           photoID,
+		ItemID:       itemID,
+		UserID:       userID,
+		SortOrder:    sortOrder,
+		Status:       PhotoStatusReady,
+		ObjectKey:    &objectKey,
+		ThumbnailKey: &thumbnailKey,
+		MimeType:     strPtr("image/jpeg"),
+		SizeBytes:    int64Ptr(int64(len(normalized))),
+		Width:        int32Ptr(int32(width)),
+		Height:       int32Ptr(int32(height)),
+		ContentHash:  &contentHash,
+		Version:      1,
+		CreatedAt:    txCreatedAt(),
+		UpdatedAt:    txCreatedAt(),
 	}
 
-	photo, err = p.repo.Create(ctx, p.pool, photo)
-	if err != nil {
-		// Compensating: delete stored files
+	var photo Photo
+	if err := database.WithTransaction(ctx, p.pool, func(ctx context.Context, tx pgx.Tx) error {
+		exec := database.NewTxWrapper(tx)
+
+		created, err := p.repo.Create(ctx, exec, newPhoto)
+		if err != nil {
+			return err
+		}
+		photo = created
+
+		return p.journal.WriteRecord(ctx, exec, changejournal.Change{
+			UserID:        userID,
+			Entity:        "photo",
+			EntityID:      created.ID,
+			Operation:     "upsert",
+			EntityVersion: created.Version,
+			Payload:       photoToPayload(created),
+		})
+	}); err != nil {
+		// The image bytes were stored outside the transaction, so the compensation
+		// is a manual delete: nothing references them any more.
 		_ = p.store.Delete(ctx, objectKey)
 		_ = p.store.Delete(ctx, thumbnailKey)
 		return Photo{}, fmt.Errorf("create photo: %w", err)
-	}
-
-	// Write to change journal
-	err = p.journal.WriteRecord(ctx, p.pool, changejournal.Change{
-		UserID:        userID,
-		Entity:        "photo",
-		EntityID:      photo.ID,
-		Operation:     "upsert",
-		EntityVersion: photo.Version,
-		Payload:       photoToPayload(photo),
-	})
-	if err != nil {
-		return photo, fmt.Errorf("write journal: %w", err)
 	}
 
 	return photo, nil
@@ -143,13 +158,20 @@ func (p *UploadPipeline) UploadContent(ctx context.Context, userID uuid.UUID, ph
 		return Photo{}, fmt.Errorf("validate image: %w", err)
 	}
 
-	// Get existing photo
+	// Read the row through the same ownership check every photo path uses, so a
+	// photo of another user answers as missing rather than as forbidden.
 	photo, err := p.repo.GetByID(ctx, p.pool, photoID, userID)
 	if err != nil {
-		return Photo{}, fmt.Errorf("photo not found or not owned: %w", err)
+		if errors.Is(err, sqlc.ErrNotFound) {
+			return Photo{}, fmt.Errorf("photo %s: %w", photoID, ErrPhotoNotFound)
+		}
+		return Photo{}, fmt.Errorf("get photo: %w", err)
 	}
 
-	// Check if already ready (idempotent)
+	// An upload that repeats after the row is already ready is a retry, not a new
+	// upload: the stored content and version stay as they are, so the client can
+	// replay the request without bumping the version or duplicating a journal
+	// record.
 	if photo.Status == PhotoStatusReady {
 		return photo, nil
 	}
@@ -199,38 +221,51 @@ func (p *UploadPipeline) UploadContent(ctx context.Context, userID uuid.UUID, ph
 		return Photo{}, fmt.Errorf("save thumbnail: %w", err)
 	}
 
-	// Update photo metadata in transaction
+	// BaseVersion is the version this row had when it was read: the update is
+	// guarded on it, so a row someone changed in the meantime is not overwritten.
 	patch := PhotoPatch{
-		ID:            photoID,
-		BaseVersion:   photo.Version,
-		Status:        photoStatusPtr(PhotoStatusReady),
-		ObjectKey:     objectKey,
-		ThumbnailKey:  thumbnailKey,
-		MimeType:      strPtr("image/jpeg"),
-		SizeBytes:     int64Ptr(int64(len(normalized))),
-		Width:         int32Ptr(int32(width)),
-		Height:        int32Ptr(int32(height)),
-		ContentHash:   &contentHash,
+		ID:           photoID,
+		BaseVersion:  photo.Version,
+		Status:       photoStatusPtr(PhotoStatusReady),
+		ObjectKey:    objectKey,
+		ThumbnailKey: thumbnailKey,
+		MimeType:     strPtr("image/jpeg"),
+		SizeBytes:    int64Ptr(int64(len(normalized))),
+		Width:        int32Ptr(int32(width)),
+		Height:       int32Ptr(int32(height)),
+		ContentHash:  &contentHash,
 	}
 
-	updated, err := p.repo.Update(ctx, p.pool, patch)
-	if err != nil {
+	// Update photo metadata together with its journal record, in one transaction.
+	var updated Photo
+	if err := database.WithTransaction(ctx, p.pool, func(ctx context.Context, tx pgx.Tx) error {
+		exec := database.NewTxWrapper(tx)
+
+		saved, err := p.repo.Update(ctx, exec, userID, patch)
+		if err != nil {
+			return err
+		}
+		updated = saved
+
+		return p.journal.WriteRecord(ctx, exec, changejournal.Change{
+			UserID:        userID,
+			Entity:        "photo",
+			EntityID:      saved.ID,
+			Operation:     "upsert",
+			EntityVersion: saved.Version,
+			Payload:       photoToPayload(saved),
+		})
+	}); err != nil {
+		// The bytes were written outside the transaction; remove them because the
+		// row that would have referenced them was not written.
 		_ = p.store.Delete(ctx, *objectKey)
 		_ = p.store.Delete(ctx, *thumbnailKey)
+		if errors.Is(err, sqlc.ErrNotFound) {
+			// The guarded UPDATE matched no row: the version moved on while the
+			// content was being processed.
+			return Photo{}, fmt.Errorf("photo %s changed while uploading: %w", photoID, ErrVersionConflict)
+		}
 		return Photo{}, fmt.Errorf("update photo: %w", err)
-	}
-
-	// Write to change journal
-	err = p.journal.WriteRecord(ctx, p.pool, changejournal.Change{
-		UserID:        userID,
-		Entity:        "photo",
-		EntityID:      updated.ID,
-		Operation:     "upsert",
-		EntityVersion: updated.Version,
-		Payload:       photoToPayload(updated),
-	})
-	if err != nil {
-		return updated, fmt.Errorf("write journal: %w", err)
 	}
 
 	return updated, nil

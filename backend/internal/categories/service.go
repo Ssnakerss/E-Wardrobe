@@ -24,8 +24,16 @@ func NewService(repo *Repository, journal *changejournal.Writer) *Service {
 
 // Create creates a new category.
 func (s *Service) Create(ctx context.Context, exec database.Executor, userID uuid.UUID, input CategoryInput) (Category, error) {
+	// A category created offline arrives with the identity the mobile client
+	// generated, so the offline row and the server row are the same category. A
+	// plain REST create sends no id and gets a fresh one.
+	id := uuid.New()
+	if input.ID != nil && *input.ID != uuid.Nil {
+		id = *input.ID
+	}
+
 	cat := Category{
-		ID:        uuid.New(),
+		ID:        id,
 		UserID:    userID,
 		ParentID:  input.ParentID,
 		Name:      input.Name,

@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -24,10 +23,16 @@ type fakeStore struct {
 
 	invitations []sqlc.Invitation
 	users       []sqlc.User
-	recoveries  []sqlc.RecoveryToken
+	recoveries  []sqlc.AccountRecoveryToken
 
 	// created captures the last CreateInvitation call.
 	lastInvitation sqlc.CreateInvitationParams
+}
+
+// ptr builds the pointer a generated model uses for a nullable column, so a
+// table-driven case can write ptr(now) instead of a NullTime literal.
+func ptr[T any](v T) *T {
+	return &v
 }
 
 func (f *fakeStore) CreateInvitation(ctx context.Context, arg sqlc.CreateInvitationParams) (sqlc.Invitation, error) {
@@ -57,17 +62,18 @@ func (f *fakeStore) GetInvitationByTokenHash(ctx context.Context, tokenHash stri
 // rows that are already used or revoked: such a row reads as "not found".
 func (f *fakeStore) RevokeInvitation(ctx context.Context, id uuid.UUID) (sqlc.Invitation, error) {
 	for i, inv := range f.invitations {
-		if inv.ID != id || inv.UsedAt.Valid || inv.RevokedAt.Valid {
+		if inv.ID != id || inv.UsedAt != nil || inv.RevokedAt != nil {
 			continue
 		}
-		inv.RevokedAt = sql.NullTime{Time: time.Now().UTC(), Valid: true}
+		revokedAt := time.Now().UTC()
+		inv.RevokedAt = &revokedAt
 		f.invitations[i] = inv
 		return inv, nil
 	}
 	return sqlc.Invitation{}, sqlc.ErrNotFound
 }
 
-func (f *fakeStore) ListInvitations(ctx context.Context, limit int64) ([]sqlc.ListInvitationsRow, error) {
+func (f *fakeStore) ListInvitations(ctx context.Context, limit int32) ([]sqlc.ListInvitationsRow, error) {
 	var rows []sqlc.ListInvitationsRow
 
 	for _, inv := range f.invitations {
@@ -82,7 +88,7 @@ func (f *fakeStore) ListInvitations(ctx context.Context, limit int64) ([]sqlc.Li
 		})
 	}
 
-	if int64(len(rows)) > limit {
+	if int32(len(rows)) > limit {
 		rows = rows[:limit]
 	}
 
@@ -98,8 +104,8 @@ func (f *fakeStore) GetUserByEmail(ctx context.Context, email string) (sqlc.User
 	return sqlc.User{}, sqlc.ErrNotFound
 }
 
-func (f *fakeStore) CreateRecoveryToken(ctx context.Context, arg sqlc.CreateRecoveryTokenParams) (sqlc.RecoveryToken, error) {
-	tok := sqlc.RecoveryToken{
+func (f *fakeStore) CreateRecoveryToken(ctx context.Context, arg sqlc.CreateRecoveryTokenParams) (sqlc.AccountRecoveryToken, error) {
+	tok := sqlc.AccountRecoveryToken{
 		ID:        arg.ID,
 		UserID:    arg.UserID,
 		TokenHash: arg.TokenHash,
@@ -151,7 +157,7 @@ func TestCreateInvitationPrintsTokenOnceAndStoresHash(t *testing.T) {
 		t.Error("output leaks the stored token hash")
 	}
 
-	if !store.lastInvitation.Email.Valid || store.lastInvitation.Email.String != "alice@example.com" {
+	if store.lastInvitation.Email == nil || *store.lastInvitation.Email != "alice@example.com" {
 		t.Errorf("stored e-mail = %+v, want the normalized address (the schema rejects anything that is not lower(btrim(email)))", store.lastInvitation.Email)
 	}
 
@@ -173,8 +179,8 @@ func TestCreateInvitationWithoutEmailIsOpen(t *testing.T) {
 		t.Fatalf("createInvitation: %v", err)
 	}
 
-	if store.lastInvitation.Email.Valid {
-		t.Errorf("open invitation stored e-mail %q, want NULL", store.lastInvitation.Email.String)
+	if store.lastInvitation.Email != nil {
+		t.Errorf("open invitation stored e-mail %q, want NULL", *store.lastInvitation.Email)
 	}
 	if !strings.Contains(out.String(), "(not bound to an e-mail)") {
 		t.Errorf("output does not say the invitation is not bound:\n%s", out.String())
@@ -253,14 +259,14 @@ func TestRevokeInvitationReportsWhyItCannotRevoke(t *testing.T) {
 		{
 			name:        "already revoked",
 			token:       "revoked-token",
-			stored:      sqlc.Invitation{ID: revoked, TokenHash: auth.HashToken("revoked-token"), ExpiresAt: now.Add(time.Hour), RevokedAt: sql.NullTime{Time: now, Valid: true}},
+			stored:      sqlc.Invitation{ID: revoked, TokenHash: auth.HashToken("revoked-token"), ExpiresAt: now.Add(time.Hour), RevokedAt: ptr(now)},
 			wantInLog:   "already revoked",
 			wantRevoked: true,
 		},
 		{
 			name:      "already used",
 			token:     "used-token",
-			stored:    sqlc.Invitation{ID: uuid.New(), TokenHash: auth.HashToken("used-token"), ExpiresAt: now.Add(time.Hour), UsedAt: sql.NullTime{Time: now, Valid: true}, UsedByUserID: &usedBy},
+			stored:    sqlc.Invitation{ID: uuid.New(), TokenHash: auth.HashToken("used-token"), ExpiresAt: now.Add(time.Hour), UsedAt: ptr(now), UsedByUserID: &usedBy},
 			wantErr:   true,
 			wantInErr: "already used to register",
 		},
@@ -294,10 +300,10 @@ func TestRevokeInvitationReportsWhyItCannotRevoke(t *testing.T) {
 				}
 			}
 
-			if tc.wantRevoked && !store.invitations[0].RevokedAt.Valid {
+			if tc.wantRevoked && store.invitations[0].RevokedAt == nil {
 				t.Error("the row is not revoked although the command reported success")
 			}
-			if tc.name == "expired" && store.invitations[0].RevokedAt.Valid {
+			if tc.name == "expired" && store.invitations[0].RevokedAt != nil {
 				t.Error("an expired invitation was marked revoked, rewriting its history")
 			}
 		})
@@ -319,9 +325,9 @@ func TestListInvitationsLabelsStatusAndNeverPrintsHash(t *testing.T) {
 	secretHash := auth.HashToken("super-secret-token")
 
 	store := &fakeStore{invitations: []sqlc.Invitation{
-		{ID: uuid.New(), TokenHash: secretHash, Email: sql.NullString{String: "active@example.com", Valid: true}, ExpiresAt: now.Add(24 * time.Hour), CreatedAt: now},
-		{ID: uuid.New(), TokenHash: auth.HashToken("used"), ExpiresAt: now.Add(24 * time.Hour), UsedAt: sql.NullTime{Time: now, Valid: true}, CreatedAt: now},
-		{ID: uuid.New(), TokenHash: auth.HashToken("revoked"), ExpiresAt: now.Add(24 * time.Hour), RevokedAt: sql.NullTime{Time: now, Valid: true}, CreatedAt: now},
+		{ID: uuid.New(), TokenHash: secretHash, Email: ptr("active@example.com"), ExpiresAt: now.Add(24 * time.Hour), CreatedAt: now},
+		{ID: uuid.New(), TokenHash: auth.HashToken("used"), ExpiresAt: now.Add(24 * time.Hour), UsedAt: ptr(now), CreatedAt: now},
+		{ID: uuid.New(), TokenHash: auth.HashToken("revoked"), ExpiresAt: now.Add(24 * time.Hour), RevokedAt: ptr(now), CreatedAt: now},
 		{ID: uuid.New(), TokenHash: auth.HashToken("expired"), ExpiresAt: now.Add(-time.Hour), CreatedAt: now},
 	}}
 
@@ -369,7 +375,7 @@ func TestListInvitationsOnEmptyDatabase(t *testing.T) {
 func TestInvitationStatusOrdering(t *testing.T) {
 	now := time.Now().UTC()
 	past := now.Add(-time.Hour)
-	valid := sql.NullTime{Time: now, Valid: true}
+	valid := &now
 
 	for _, tc := range []struct {
 		name string

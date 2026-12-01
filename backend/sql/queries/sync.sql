@@ -4,6 +4,14 @@ VALUES ($1, 0)
 ON CONFLICT (user_id) DO UPDATE SET last_seq = 0
 RETURNING *;
 
+-- name: EnsureUserSyncState :exec
+-- Idempotent creation of the per-user sequence row. The lock in
+-- GetOrCreateUserSyncState is a row lock: it can only serialize pushes once the
+-- row exists, so the row has to be created before it is locked.
+INSERT INTO user_sync_state (user_id, last_seq)
+VALUES ($1, 0)
+ON CONFLICT (user_id) DO NOTHING;
+
 -- name: GetOrCreateUserSyncState :one
 SELECT * FROM user_sync_state
 WHERE user_id = $1
@@ -19,7 +27,7 @@ ON CONFLICT (user_id) DO UPDATE
 SET last_seq = user_sync_state.last_seq + 1
 RETURNING last_seq AS seq;
 
--- name: CreateSyncChange :_, as
+-- name: CreateSyncChange :exec
 INSERT INTO sync_changes (
     user_id, seq, entity, entity_id, operation, entity_version, payload, changed_at
 ) VALUES (
@@ -27,12 +35,15 @@ INSERT INTO sync_changes (
 );
 
 -- name: ListSyncChanges :many
+-- One row more than the page: the pull path uses the extra row to say whether
+-- another page exists. The arguments are named so the generated parameter struct
+-- says what each one is, and the cast to bigint keeps the arithmetic in SQL.
 SELECT * FROM sync_changes
-WHERE user_id = $1 AND seq > $2
+WHERE user_id = sqlc.arg(user_id) AND seq > sqlc.arg(since)
 ORDER BY seq ASC
-LIMIT $3 + 1;
+LIMIT sqlc.arg(page_size)::bigint + 1;
 
--- name: CreateProcessedMutation :_, as
+-- name: CreateProcessedMutation :exec
 INSERT INTO processed_mutations (
     user_id, mutation_id, request_hash, entity, entity_id, result
 ) VALUES (

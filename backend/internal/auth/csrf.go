@@ -22,9 +22,9 @@ func GetCSRFToken(ctx context.Context, q sqlc.Querier, sessionToken string) (str
 		return "", fmt.Errorf("get session: %w", err)
 	}
 
-	if s.CSRFTokenHash == nil {
+	if s.CsrfTokenHash == nil {
 		return "", fmt.Errorf("session does not have CSRF token")
 	}
 
-	return *s.CSRFTokenHash, nil
+	return *s.CsrfTokenHash, nil
 }

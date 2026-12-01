@@ -51,9 +51,9 @@ func (r *Repository) PullChanges(ctx context.Context, userID uuid.UUID, since in
 	q := sqlc.New(r.pool)
 
 	changes, err := q.ListSyncChanges(ctx, sqlc.ListSyncChangesParams{
-		UserID: userID,
-		Since:  since,
-		Limit:  limit,
+		UserID:   userID,
+		Since:    since,
+		PageSize: int64(limit),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list sync changes: %w", err)
