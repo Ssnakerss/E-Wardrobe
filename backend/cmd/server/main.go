@@ -134,7 +134,7 @@ func main() {
 
 	// API router
 	apiRouter := httpapi.NewRouter(routerCfg)
-	r.Mount("/api", apiRouter)
+	r.Mount("/api/v1", apiRouter)
 
 	// Static web files (SPA fallback) — must be after API routes
 	r.Handle("/*", webui.StaticHandler())
