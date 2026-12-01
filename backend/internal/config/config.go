@@ -50,6 +50,9 @@ func Load() (*Config, error) {
 	c := &Config{
 		DatabaseURL:        getEnv("DATABASE_URL", ""),
 		HTTPAddr:           getEnv("HTTP_ADDR", ":8080"),
+		HTTPReadTimeout:    parseDuration("HTTP_READ_TIMEOUT", 15*time.Second),
+		HTTPWriteTimeout:   parseDuration("HTTP_WRITE_TIMEOUT", 15*time.Second),
+		HTTPIdleTimeout:    parseDuration("HTTP_IDLE_TIMEOUT", 60*time.Second),
 		PublicBaseURL:      getEnv("PUBLIC_BASE_URL", "http://localhost:8080"),
 		PhotoStorageDir:    getEnv("PHOTO_STORAGE_DIR", "./photos"),
 		SessionCookieSecure: parseBool("SESSION_COOKIE_SECURE", false),

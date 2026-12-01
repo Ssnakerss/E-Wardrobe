@@ -23,6 +23,24 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 )
 
+// slogLogger wraps *slog.Logger and adds structured access logging.
+type slogLogger struct {
+	*slog.Logger
+}
+
+func (l *slogLogger) LogAccess(entry httpapi.AccessLogEntry) {
+	l.Logger.LogAttrs(context.Background(), slog.LevelInfo, entry.Msg,
+		slog.String("time", entry.Time),
+		slog.String("method", entry.Method),
+		slog.String("path", entry.Path),
+		slog.Int("status", entry.StatusCode),
+		slog.Float64("duration_ms", entry.DurationMs),
+		slog.String("ip", entry.IP),
+		slog.String("user_agent", entry.UserAgent),
+		slog.String("request_id", entry.RequestID),
+	)
+}
+
 // securityHeaders middleware adds security-related HTTP headers to every response.
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -50,13 +68,16 @@ func main() {
 		level = slog.LevelError
 	}
 
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+	baseLogger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
 		Level: level,
 	}))
 
-	slog.SetDefault(logger)
+	// Wrap slog.Logger to implement the httpapi.slogLogger interface.
+	logger := &slogLogger{Logger: baseLogger}
 
-	pool, err := database.NewPool(context.Background(), cfg.DatabaseURL, logger)
+	slog.SetDefault(logger.Logger)
+
+	pool, err := database.NewPool(context.Background(), cfg.DatabaseURL, logger.Logger)
 	if err != nil {
 		slog.Error("failed to connect to database", "error", err)
 		os.Exit(1)
@@ -64,7 +85,7 @@ func main() {
 	defer pool.Close()
 
 	// Apply embedded migrations
-	if err := migration.Run(context.Background(), pool, logger); err != nil {
+	if err := migration.Run(context.Background(), pool, logger.Logger); err != nil {
 		slog.Error("failed to run migrations", "error", err)
 		os.Exit(1)
 	}
@@ -110,7 +131,7 @@ func main() {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
-	r.Use(middleware.Logger)
+	r.Use(httpapi.JsonAccessLog(logger))
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.Timeout(60 * time.Second))
 	r.Use(securityHeaders)
@@ -143,9 +164,9 @@ func main() {
 	srv := &http.Server{
 		Addr:         cfg.HTTPAddr,
 		Handler:      r,
-		ReadTimeout:  15 * time.Second,
-		WriteTimeout: 15 * time.Second,
-		IdleTimeout:  60 * time.Second,
+		ReadTimeout:  cfg.HTTPReadTimeout,
+		WriteTimeout: cfg.HTTPWriteTimeout,
+		IdleTimeout:  cfg.HTTPIdleTimeout,
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
