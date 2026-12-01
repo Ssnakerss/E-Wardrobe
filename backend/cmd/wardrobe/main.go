@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/Ssnakerss/E-Wardrobe/internal/auth"
@@ -148,10 +150,55 @@ func handleRecovery(args []string) {
 
 	switch subcmd {
 	case "create":
-		// TODO: implement recovery token creation
-		fmt.Println("Recovery create command placeholder")
+		handleRecoveryCreate(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "unknown recovery subcommand: %s\n", subcmd)
 		os.Exit(1)
 	}
+}
+
+func handleRecoveryCreate(args []string) {
+	fs := flag.NewFlagSet("recovery create", flag.ExitOnError)
+	email := fs.String("email", "", "Email of the user to create a recovery token for")
+	expires := fs.Duration("expires", 1*time.Hour, "Token expiration duration")
+	databaseURL := fs.String("db", os.Getenv("DATABASE_URL"), "Database connection string")
+	fs.Parse(args)
+
+	if *databaseURL == "" {
+		fmt.Fprintln(os.Stderr, "DATABASE_URL environment variable is required")
+		os.Exit(1)
+	}
+
+	if *email == "" {
+		fmt.Fprintln(os.Stderr, "--email is required")
+		os.Exit(1)
+	}
+
+	pool, err := database.NewPool(nil, *databaseURL, nil)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to connect to database: %v\n", err)
+		os.Exit(1)
+	}
+	defer pool.Close()
+
+	q := sqlc.New(pool)
+
+	// Look up user by email
+	user, err := q.GetUserByEmail(context.Background(), strings.TrimSpace(*email))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "user not found: %s\n", *email)
+		os.Exit(1)
+	}
+
+	// Create recovery token
+	token, err := auth.CreateRecoveryToken(context.Background(), q, user.ID, *expires)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to create recovery token: %v\n", err)
+		os.Exit(1)
+	}
+
+	fmt.Println("Recovery token created:")
+	fmt.Printf("  Token: %s\n", token)
+	fmt.Printf("  User:  %s\n", user.Email)
+	fmt.Printf("  Expires: %s\n", time.Now().Add(*expires).Format(time.RFC3339))
 }
