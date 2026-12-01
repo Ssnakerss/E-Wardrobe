@@ -525,24 +525,6 @@ func (q *Queries) QueryRowContext(ctx context.Context, query string, args ...any
 	return q.db.QueryRowContext(ctx, query, args...)
 }
 
-// --- Stub implementations for Querier interface ---
-// These are placeholders. sqlc will generate real implementations.
-//
-// Identity, categories and sync queries are implemented for real in
-// queries_identity.go, queries_categories.go and queries_sync.go.
-
-func (q *Queries) CreateItem(ctx context.Context, arg CreateItemParams) (Item, error) { return Item{}, ErrNotFound }
-func (q *Queries) GetItem(ctx context.Context, arg GetItemParams) (Item, error) { return Item{}, ErrNotFound }
-func (q *Queries) UpdateItem(ctx context.Context, arg UpdateItemParams) (Item, error) { return Item{}, ErrNotFound }
-func (q *Queries) SoftDeleteItem(ctx context.Context, arg SoftDeleteItemParams) (Item, error) { return Item{}, ErrNotFound }
-func (q *Queries) ArchiveItem(ctx context.Context, arg ArchiveItemParams) (Item, error) { return Item{}, ErrNotFound }
-func (q *Queries) UnarchiveItem(ctx context.Context, arg UnarchiveItemParams) (Item, error) { return Item{}, ErrNotFound }
-func (q *Queries) ListItems(ctx context.Context, arg ListItemsParams) ([]Item, error) { return nil, ErrNotFound }
-func (q *Queries) CountItems(ctx context.Context, arg CountItemsParams) (int64, error) { return 0, ErrNotFound }
-func (q *Queries) ListStorageLocationSuggestions(ctx context.Context, arg ListStorageLocationSuggestionsParams) ([]string, error) { return nil, ErrNotFound }
-func (q *Queries) CreatePhoto(ctx context.Context, arg CreatePhotoParams) (Photo, error) { return Photo{}, ErrNotFound }
-func (q *Queries) GetPhoto(ctx context.Context, arg GetPhotoParams) (Photo, error) { return Photo{}, ErrNotFound }
-func (q *Queries) GetPhotoByItem(ctx context.Context, arg GetPhotoByItemParams) ([]Photo, error) { return nil, ErrNotFound }
-func (q *Queries) UpdatePhoto(ctx context.Context, arg UpdatePhotoParams) (Photo, error) { return Photo{}, ErrNotFound }
-func (q *Queries) SoftDeletePhoto(ctx context.Context, arg SoftDeletePhotoParams) (Photo, error) { return Photo{}, ErrNotFound }
-func (q *Queries) UpdatePhotoSortOrder(ctx context.Context, arg UpdatePhotoSortOrderParams) (Photo, error) { return Photo{}, ErrNotFound }
+// --- End of Querier interface implementations ---
+// Real implementations for Items and Photos are in
+// queries_items.go and queries_photos.go respectively.
