@@ -72,6 +72,7 @@ WHERE user_id = $1
   AND ($4::text IS NULL OR status = $4)
   AND ($5::text IS NULL OR season = $5)
   AND ($6::smallint IS NULL OR condition_rating = $6)
+  AND ($10::text IS NULL OR fingerprint = $10)
 ORDER BY updated_at DESC, id DESC
 LIMIT $8 OFFSET $9;
 

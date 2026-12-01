@@ -294,6 +294,7 @@ func (r *Repository) Unarchive(ctx context.Context, exec database.Executor, id, 
 }
 
 // List returns items matching the options with filtering, sorting and pagination.
+// Supports both offset-based and cursor-based pagination.
 func (r *Repository) List(ctx context.Context, exec database.Executor, opts ListOptions) ([]Item, error) {
 	q := sqlc.NewFromExecutor(exec)
 
@@ -317,6 +318,11 @@ func (r *Repository) List(ctx context.Context, exec database.Executor, opts List
 		conditionSQL = sql.NullInt16{Int16: *opts.Condition, Valid: true}
 	}
 
+	var cursorSQL sql.NullString
+	if opts.Cursor != nil && opts.Cursor.Fingerprint != "" {
+		cursorSQL = sql.NullString{String: opts.Cursor.Fingerprint, Valid: true}
+	}
+
 	items, err := q.ListItems(ctx, sqlc.ListItemsParams{
 		UserID:     opts.UserID,
 		CategoryID: opts.CategoryID,
@@ -327,6 +333,7 @@ func (r *Repository) List(ctx context.Context, exec database.Executor, opts List
 		Archived:   opts.Archived,
 		Limit:      opts.Limit,
 		Offset:     opts.Offset,
+		Cursor:     cursorSQL,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list items: %w", err)

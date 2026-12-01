@@ -87,6 +87,7 @@ type ListOptions struct {
 	Archived   bool
 	Limit      int32
 	Offset     int32
+	Cursor     *Cursor
 }
 
 // StorageLocationSuggestionsOptions represents options for storage location suggestions.

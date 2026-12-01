@@ -393,6 +393,7 @@ type ListItemsParams struct {
 	Archived    bool
 	Limit       int32
 	Offset      int32
+	Cursor      sql.NullString
 }
 
 type CountItemsParams struct {

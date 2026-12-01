@@ -180,6 +180,14 @@ func (h *itemHandler) listItems(w http.ResponseWriter, r *http.Request) {
 	if archived := r.URL.Query().Get("archived"); archived == "true" {
 		opts.Archived = true
 	}
+	if cursorStr := r.URL.Query().Get("cursor"); cursorStr != "" {
+		cursor, err := items.DecodeCursor(cursorStr)
+		if err != nil {
+			RespondError(w, BadRequest("invalid cursor"))
+			return
+		}
+		opts.Cursor = cursor
+	}
 
 	itemsList, err := h.svc.List(r.Context(), h.pool, opts)
 	if err != nil {
@@ -187,9 +195,28 @@ func (h *itemHandler) listItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	nextCursor := (*string)(nil)
+	if len(itemsList) > 0 {
+		var query, status, season string
+		if opts.Query != nil {
+			query = *opts.Query
+		}
+		if opts.Status != nil {
+			status = *opts.Status
+		}
+		if opts.Season != nil {
+			season = *opts.Season
+		}
+		fp := items.Fingerprint("updated_at", "desc", query, status, season)
+		lastItem := itemsList[len(itemsList)-1]
+		cursor := items.NewCursor(lastItem, fp)
+		enc := cursor.Encode()
+		nextCursor = &enc
+	}
+
 	RespondJSON(w, http.StatusOK, map[string]any{
 		"items":       itemsList,
-		"next_cursor": (*string)(nil),
+		"next_cursor": nextCursor,
 	})
 }
 
