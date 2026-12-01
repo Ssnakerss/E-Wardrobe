@@ -84,6 +84,11 @@ func CSRFExpired(message string) *AppError {
 	return NewAppError("csrf_token_expired", message, 419)
 }
 
+// RateLimited returns a 429 too many requests error.
+func RateLimited(message string) *AppError {
+	return NewAppError("rate_limited", message, http.StatusTooManyRequests)
+}
+
 // WriteError writes an AppError as a JSON response.
 func WriteError(w http.ResponseWriter, err error) {
 	var appErr *AppError

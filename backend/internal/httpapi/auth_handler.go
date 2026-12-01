@@ -53,9 +53,21 @@ func newAuthHandler(cfg RouterConfig) *authHandler {
 // bound ones (logout, csrf, me) resolve the session themselves so that logout
 // stays idempotent and /auth/me can answer "not authenticated" with a 401.
 func (h *authHandler) registerRoutes(r chi.Router) {
-	r.Post("/auth/invitations/validate", h.validateInvitation)
-	r.Post("/auth/register", h.register)
-	r.Post("/auth/login", h.login)
+	// Rate-limited public auth endpoints
+	rateLimited := r.With(
+		rateLimitMiddleware(authRateLimiters.validate, "validate"),
+	)
+	rateLimited.Post("/auth/invitations/validate", h.validateInvitation)
+
+	rateLimited = r.With(
+		rateLimitMiddleware(authRateLimiters.register, "register"),
+	)
+	rateLimited.Post("/auth/register", h.register)
+
+	rateLimited = r.With(
+		rateLimitMiddleware(authRateLimiters.login, "login"),
+	)
+	rateLimited.Post("/auth/login", h.login)
 
 	// Logout changes state through the session cookie, so it goes through the
 	// CSRF check. It stays idempotent: an unknown or already revoked session is
@@ -68,10 +80,14 @@ func (h *authHandler) registerRoutes(r chi.Router) {
 	// and the client are aligned.
 	sessionScoped.Delete("/auth/logout", h.logout)
 
+	rateLimited = r.With(
+		rateLimitMiddleware(authRateLimiters.recovery, "recovery"),
+	)
+	rateLimited.Post("/auth/recovery/validate", h.recoveryValidate)
+	rateLimited.Post("/auth/recovery/complete", h.recoveryComplete)
+
 	r.Get("/auth/csrf", h.csrf)
 	r.Get("/auth/me", h.me)
-	r.Post("/auth/recovery/validate", h.recoveryValidate)
-	r.Post("/auth/recovery/complete", h.recoveryComplete)
 }
 
 type loginRequest struct {
