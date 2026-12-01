@@ -26,6 +26,7 @@ type RouterConfig struct {
 	CatSvc       *categories.Service
 	CatRepo      *categories.Repository
 	ItemSvc      *items.Service
+	ItemRepo     *items.Repository
 	PhotoSvc     *photos.Service
 	PhotoRepo    *photos.Repository
 	CookieSecure bool
@@ -49,7 +50,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 
 	// Create sync service
 	syncRepo := sync.NewRepository(cfg.Pool)
-	syncSvc := sync.NewService(cfg.Pool, syncRepo, cfg.Journal, cfg.CatSvc, cfg.ItemSvc, cfg.PhotoSvc)
+	syncSvc := sync.NewService(cfg.Pool, syncRepo, cfg.Journal, cfg.CatSvc, cfg.ItemSvc, cfg.PhotoSvc, cfg.CatRepo, cfg.ItemRepo, cfg.PhotoRepo)
 
 	// Protected endpoints (require auth)
 	r.Group(func(r chi.Router) {

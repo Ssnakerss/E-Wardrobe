@@ -98,6 +98,7 @@ func main() {
 		CatSvc:       catSvc,
 		CatRepo:      catRepo,
 		ItemSvc:      itemSvc,
+		ItemRepo:     itemRepo,
 		PhotoSvc:     photoSvc,
 		PhotoRepo:    photoRepo,
 		CookieSecure: cfg.SessionCookieSecure,

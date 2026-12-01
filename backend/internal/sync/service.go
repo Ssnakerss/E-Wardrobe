@@ -16,12 +16,16 @@ import (
 
 // Service handles sync orchestration.
 type Service struct {
-	pool     *database.Pool
-	repo     *Repository
-	journal  *changejournal.Writer
-	catSvc   *categories.Service
-	itemSvc  *items.Service
-	photoSvc *photos.Service
+	pool        *database.Pool
+	repo        *Repository
+	journal     *changejournal.Writer
+	catSvc      *categories.Service
+	itemSvc     *items.Service
+	photoSvc    *photos.Service
+	catRepo     *categories.Repository
+	itemRepo    *items.Repository
+	photoRepo   *photos.Repository
+	snapshotter *PullSnapshotter
 }
 
 // NewService creates a new sync service.
@@ -32,15 +36,23 @@ func NewService(
 	catSvc *categories.Service,
 	itemSvc *items.Service,
 	photoSvc *photos.Service,
+	catRepo *categories.Repository,
+	itemRepo *items.Repository,
+	photoRepo *photos.Repository,
 ) *Service {
-	return &Service{
-		pool:     pool,
-		repo:     repo,
-		journal:  journal,
-		catSvc:   catSvc,
-		itemSvc:  itemSvc,
-		photoSvc: photoSvc,
+	s := &Service{
+		pool:      pool,
+		repo:      repo,
+		journal:   journal,
+		catSvc:    catSvc,
+		itemSvc:   itemSvc,
+		photoSvc:  photoSvc,
+		catRepo:   catRepo,
+		itemRepo:  itemRepo,
+		photoRepo: photoRepo,
 	}
+	s.snapshotter = NewPullSnapshotter(catRepo, itemRepo, photoRepo)
+	return s
 }
 
 // Push processes a push request from a client.
@@ -78,8 +90,14 @@ func (s *Service) Pull(ctx context.Context, userID uuid.UUID, since int64, limit
 		nextSince = since
 	}
 
+	// Enrich changes with full snapshots
+	enriched, err := s.snapshotter.GetChangeSnapshots(ctx, s.pool, userID, changes)
+	if err != nil {
+		return nil, fmt.Errorf("enrich snapshots: %w", err)
+	}
+
 	return &PullResponse{
-		Changes:   changes,
+		Changes:   enriched,
 		NextSince: nextSince,
 		HasMore:   hasMore,
 	}, nil

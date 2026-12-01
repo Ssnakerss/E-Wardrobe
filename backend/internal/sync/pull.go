@@ -30,7 +30,7 @@ func NewPullSnapshotter(catRepo *categories.Repository, itemRepo *items.Reposito
 
 // GetChangeSnapshots retrieves full snapshots for the given changes.
 // For deleted entities, returns tombstone payloads.
-func (s *PullSnapshotter) GetChangeSnapshots(ctx context.Context, exec database.Executor, changes []SyncChange) ([]SyncChange, error) {
+func (s *PullSnapshotter) GetChangeSnapshots(ctx context.Context, exec database.Executor, userID uuid.UUID, changes []SyncChange) ([]SyncChange, error) {
 	if len(changes) == 0 {
 		return changes, nil
 	}
@@ -43,7 +43,7 @@ func (s *PullSnapshotter) GetChangeSnapshots(ctx context.Context, exec database.
 			continue
 		}
 		// For upsert, we need the full snapshot from the database
-		snapshot, err := s.getSnapshot(ctx, exec, c.Entity, c.EntityID)
+		snapshot, err := s.getSnapshot(ctx, exec, userID, c.Entity, c.EntityID)
 		if err != nil {
 			// If entity not found, treat as tombstone
 			result[i].Payload = map[string]any{"tombstone": true}
@@ -57,26 +57,26 @@ func (s *PullSnapshotter) GetChangeSnapshots(ctx context.Context, exec database.
 }
 
 // getSnapshot retrieves a full snapshot for an entity.
-func (s *PullSnapshotter) getSnapshot(ctx context.Context, exec database.Executor, entity string, entityID uuid.UUID) (map[string]any, error) {
+func (s *PullSnapshotter) getSnapshot(ctx context.Context, exec database.Executor, userID uuid.UUID, entity string, entityID uuid.UUID) (map[string]any, error) {
 	switch entity {
 	case "category":
-		return s.snapshotCategory(ctx, exec, entityID)
+		return s.snapshotCategory(ctx, exec, userID, entityID)
 	case "item":
-		return s.snapshotItem(ctx, exec, entityID)
+		return s.snapshotItem(ctx, exec, userID, entityID)
 	case "photo":
-		return s.snapshotPhoto(ctx, exec, entityID)
+		return s.snapshotPhoto(ctx, exec, userID, entityID)
 	default:
 		return nil, fmt.Errorf("unknown entity type for snapshot: %s", entity)
 	}
 }
 
 // snapshotCategory creates a full category snapshot.
-func (s *PullSnapshotter) snapshotCategory(ctx context.Context, exec database.Executor, id uuid.UUID) (map[string]any, error) {
+func (s *PullSnapshotter) snapshotCategory(ctx context.Context, exec database.Executor, userID, id uuid.UUID) (map[string]any, error) {
 	q := sqlc.NewFromExecutor(exec)
 
 	cat, err := q.GetCategory(ctx, sqlc.GetCategoryParams{
 		ID:     id,
-		UserID: id, // placeholder - real userID comes from context
+		UserID: userID,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("get category snapshot: %w", err)
@@ -92,12 +92,12 @@ func (s *PullSnapshotter) snapshotCategory(ctx context.Context, exec database.Ex
 }
 
 // snapshotItem creates a full item snapshot.
-func (s *PullSnapshotter) snapshotItem(ctx context.Context, exec database.Executor, id uuid.UUID) (map[string]any, error) {
+func (s *PullSnapshotter) snapshotItem(ctx context.Context, exec database.Executor, userID, id uuid.UUID) (map[string]any, error) {
 	q := sqlc.NewFromExecutor(exec)
 
 	item, err := q.GetItem(ctx, sqlc.GetItemParams{
 		ID:     id,
-		UserID: id, // placeholder
+		UserID: userID,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("get item snapshot: %w", err)
@@ -143,22 +143,22 @@ func (s *PullSnapshotter) snapshotItem(ctx context.Context, exec database.Execut
 }
 
 // snapshotPhoto creates a full photo snapshot.
-func (s *PullSnapshotter) snapshotPhoto(ctx context.Context, exec database.Executor, id uuid.UUID) (map[string]any, error) {
+func (s *PullSnapshotter) snapshotPhoto(ctx context.Context, exec database.Executor, userID, id uuid.UUID) (map[string]any, error) {
 	q := sqlc.NewFromExecutor(exec)
 
 	photo, err := q.GetPhoto(ctx, sqlc.GetPhotoParams{
 		ID:     id,
-		UserID: id, // placeholder
+		UserID: userID,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("get photo snapshot: %w", err)
 	}
 
 	payload := map[string]any{
-		"entity_id": photo.ID,
-		"item_id":   photo.ItemID,
-		"version":   photo.Version,
-		"status":    photo.Status,
+		"entity_id":  photo.ID,
+		"item_id":    photo.ItemID,
+		"version":    photo.Version,
+		"status":     photo.Status,
 		"sort_order": photo.SortOrder,
 	}
 
