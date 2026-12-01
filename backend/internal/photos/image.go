@@ -214,13 +214,194 @@ func scaleImage(img image.Image, maxWidth int, format string) ([]byte, error) {
 }
 
 // applyOrientation applies EXIF orientation to the image.
-// In MVP, this is a placeholder for future EXIF handling.
+// Parses the APP1 EXIF segment to read the orientation tag (0x0112)
+// and rotates/flips the image accordingly.
 func applyOrientation(img image.Image, format string, raw []byte) image.Image {
-	// TODO: Parse EXIF orientation tag and rotate/flip the image
-	// For now, return the image as-is
-	_ = format
-	_ = raw
-	return img
+	if format != "jpeg" {
+		return img
+	}
+
+	orientation := readEXIFOrientation(raw)
+	if orientation == 0 || orientation == 1 {
+		return img
+	}
+
+	return transformImage(img, orientation)
+}
+
+// readEXIFOrientation parses the JPEG APP1 EXIF segment to extract
+// the orientation tag (0x0112). Returns 0 if not found.
+func readEXIFOrientation(data []byte) int {
+	// JPEG markers: FF D8 (SOI), FF E1 (APP1), FF E0 (APP0)
+	if len(data) < 4 || data[0] != 0xFF || data[1] != 0xD8 {
+		return 0
+	}
+
+	pos := 2
+	for pos < len(data)-3 {
+		if data[pos] != 0xFF {
+			pos++
+			continue
+		}
+
+		marker := data[pos+1]
+		// Skip non-APP1 markers and markers without length
+		if marker != 0xE1 && marker != 0xE0 {
+			pos += 2
+			continue
+		}
+
+		if pos+4 >= len(data) {
+			break
+		}
+
+		length := int(data[pos+2])<<8 | int(data[pos+3])
+		if length < 2 || pos+4+length > len(data) {
+			break
+		}
+
+		// Check for EXIF header: "Exif\0\0"
+		segment := data[pos+4 : pos+4+length]
+		if len(segment) < 8 || segment[0] != 0x45 || segment[1] != 0x78 ||
+			segment[2] != 0x69 || segment[3] != 0x66 || segment[4] != 0x00 || segment[5] != 0x00 {
+			pos += 4 + length
+			continue
+		}
+
+		// Found EXIF header, parse TIFF
+		tiffData := segment[6:]
+		if len(tiffData) < 8 {
+			break
+		}
+
+		// Check byte order: "II" (little-endian) or "MM" (big-endian)
+		bigEndian := tiffData[0] == 0x4D && tiffData[1] == 0x4D
+		if tiffData[0] != 0x49 && tiffData[1] != 0x4D {
+			break
+		}
+
+		// Check TIFF magic: 42
+		magic := uint16(tiffData[2])<<8 | uint16(tiffData[3])
+		if magic != 42 {
+			break
+		}
+
+		// Get IFD0 offset
+		ifdOffset := int(uint32(tiffData[4])<<24 | uint32(tiffData[5])<<16 |
+			uint32(tiffData[6])<<8 | uint32(tiffData[7]))
+		if ifdOffset+2 > len(tiffData) {
+			break
+		}
+
+		ifdPos := ifdOffset
+		if bigEndian {
+			ifdPos = ifdOffset
+		}
+
+		// Read number of directory entries
+		var numEntries uint16
+		if bigEndian {
+			numEntries = uint16(tiffData[ifdPos])<<8 | uint16(tiffData[ifdPos+1])
+		} else {
+			numEntries = uint16(tiffData[ifdPos+1])<<8 | uint16(tiffData[ifdPos])
+		}
+
+		// Search for orientation tag (0x0112 = 274)
+		for i := uint16(0); i < numEntries && ifdPos+2+int(i)*12+12 <= len(tiffData); i++ {
+			entryPos := ifdPos + 2 + int(i)*12
+
+			var tag uint16
+			if bigEndian {
+				tag = uint16(tiffData[entryPos])<<8 | uint16(tiffData[entryPos+1])
+			} else {
+				tag = uint16(tiffData[entryPos+1])<<8 | uint16(tiffData[entryPos])
+			}
+
+			if tag == 0x0112 {
+				// Read value (4 bytes, offset or direct)
+				var value uint32
+				if bigEndian {
+					value = uint32(tiffData[entryPos+8])<<24 | uint32(tiffData[entryPos+9])<<16 |
+						uint32(tiffData[entryPos+10])<<8 | uint32(tiffData[entryPos+11])
+				} else {
+					value = uint32(tiffData[entryPos+11])<<24 | uint32(tiffData[entryPos+10])<<16 |
+						uint32(tiffData[entryPos+9])<<8 | uint32(tiffData[entryPos+8])
+				}
+				return int(value)
+			}
+		}
+
+		pos += 4 + length
+	}
+
+	return 0
+}
+
+// transformImage applies rotation/flip based on EXIF orientation tag.
+func transformImage(img image.Image, orientation int) image.Image {
+	bounds := img.Bounds()
+	w := bounds.Dx()
+	h := bounds.Dy()
+
+	var newW, newH int
+
+	switch orientation {
+	case 2, 3, 4:
+		newW, newH = w, h
+	case 5, 6, 7, 8:
+		newW, newH = h, w
+	default:
+		return img
+	}
+
+	dst := image.NewRGBA(image.Rect(0, 0, newW, newH))
+
+	switch orientation {
+	case 2: // flip horizontal
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				dst.Set(w-1-x, y, img.At(x, y))
+			}
+		}
+	case 3: // rotate 180
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				dst.Set(w-1-x, h-1-y, img.At(x, y))
+			}
+		}
+	case 4: // flip vertical
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				dst.Set(x, h-1-y, img.At(x, y))
+			}
+		}
+	case 5: // flip horizontal + rotate 90 CCW
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				dst.Set(h-1-y, x, img.At(w-1-x, y))
+			}
+		}
+	case 6: // rotate 90 CW
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				dst.Set(h-1-y, x, img.At(x, y))
+			}
+		}
+	case 7: // flip horizontal + rotate 90 CW
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				dst.Set(y, x, img.At(w-1-x, y))
+			}
+		}
+	case 8: // rotate 90 CCW
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				dst.Set(x, w-1-y, img.At(x, y))
+			}
+		}
+	}
+
+	return dst
 }
 
 // ReadLimited reads up to maxBytes from r.
