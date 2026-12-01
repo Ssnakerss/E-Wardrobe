@@ -2,6 +2,7 @@ package photos
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"fmt"
 	"image"
 	"image/jpeg"
@@ -238,14 +239,6 @@ func ReadLimited(r io.Reader, maxBytes int64) ([]byte, error) {
 
 // ContentHash computes a SHA-256 hash of the image data for deduplication.
 func ContentHash(data []byte) string {
-	// In MVP, we use a simple approach. In production, use crypto/sha256.
-	// This is a placeholder — the real implementation uses crypto/sha256.
-	return fmt.Sprintf("%x", data[:min(32, len(data))])
-}
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
+	h := sha256.Sum256(data)
+	return fmt.Sprintf("%x", h)
 }
