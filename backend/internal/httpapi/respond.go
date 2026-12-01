@@ -2,8 +2,36 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 )
+
+// readJSON decodes the request body into dst with strict mode:
+// unknown JSON fields cause a decode error.
+func readJSON(r *http.Request, dst any) error {
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	return dec.Decode(dst)
+}
+
+// jsonUnknownFieldError checks whether the error is caused by
+// an unknown JSON field and returns a human-readable message.
+func jsonUnknownFieldError(err error) string {
+	var unmarshalTypeError *json.UnmarshalTypeError
+	var syntaxError *json.SyntaxError
+	var invalidUnmarshalError *json.InvalidUnmarshalError
+
+	switch {
+	case errors.As(err, &syntaxError):
+		return "invalid JSON syntax"
+	case errors.As(err, &unmarshalTypeError):
+		return "invalid JSON value for field " + unmarshalTypeError.Field
+	case errors.As(err, &invalidUnmarshalError):
+		return "cannot decode into nil target"
+	default:
+		return "request body contains unknown fields"
+	}
+}
 
 // RespondJSON writes a JSON response with the given status code.
 func RespondJSON(w http.ResponseWriter, status int, v any) {

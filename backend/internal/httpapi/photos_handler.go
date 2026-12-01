@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"bytes"
-	"encoding/json"
 	"io"
 	"net/http"
 	"strconv"
@@ -206,8 +205,8 @@ func (h *photoHandler) updatePhotoOrder(w http.ResponseWriter, r *http.Request) 
 	}
 
 	var orders []photos.PhotoOrder
-	if err := json.NewDecoder(r.Body).Decode(&orders); err != nil {
-		RespondError(w, BadRequest("invalid JSON"))
+	if err := readJSON(r, &orders); err != nil {
+		RespondError(w, BadRequest(jsonUnknownFieldError(err)))
 		return
 	}
 

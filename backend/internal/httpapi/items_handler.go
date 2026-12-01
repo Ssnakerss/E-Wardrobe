@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"net/http"
 	"strconv"
 	"time"
@@ -39,8 +38,8 @@ func (h *itemHandler) createItem(w http.ResponseWriter, r *http.Request) {
 	userID := GetUserIDFromContext(r)
 
 	var raw rawItemInput
-	if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
-		RespondError(w, BadRequest("invalid JSON"))
+	if err := readJSON(r, &raw); err != nil {
+		RespondError(w, BadRequest(jsonUnknownFieldError(err)))
 		return
 	}
 
@@ -248,8 +247,8 @@ func (h *itemHandler) updateItem(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var raw rawPatchInput
-	if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
-		RespondError(w, BadRequest("invalid JSON"))
+	if err := readJSON(r, &raw); err != nil {
+		RespondError(w, BadRequest(jsonUnknownFieldError(err)))
 		return
 	}
 

@@ -423,8 +423,9 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) *AppError {
 	}
 
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
-		return BadRequest("invalid request body")
+		return BadRequest(jsonUnknownFieldError(err))
 	}
 	return nil
 }

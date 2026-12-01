@@ -223,7 +223,8 @@ func TestContentHash_DifferentData(t *testing.T) {
 
 func TestContentHash_EmptyData(t *testing.T) {
 	h := ContentHash([]byte{})
-	require.Equal(t, "", h)
+	// SHA-256 of empty data
+	require.Equal(t, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", h)
 }
 
 func TestContentHash_ShortData(t *testing.T) {

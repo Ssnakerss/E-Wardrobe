@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"net/http"
 	"strconv"
 	"time"
@@ -87,8 +86,8 @@ func syncPushHandler(svc *sync.Service) http.HandlerFunc {
 		userID := GetUserIDFromContext(r)
 
 		var req sync.PushRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			WriteError(w, BadRequest("invalid request body"))
+		if err := readJSON(r, &req); err != nil {
+			WriteError(w, BadRequest(jsonUnknownFieldError(err)))
 			return
 		}
 
