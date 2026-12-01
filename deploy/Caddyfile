@@ -1,0 +1,47 @@
+{
+    email ${CADDY_EMAIL:?CADDY_EMAIL required}
+}
+
+${PUBLIC_BASE_URL:?PUBLIC_BASE_URL required} {
+    # Security headers
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "no-referrer"
+        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'"
+    }
+
+    # API routes
+    reverse_proxy /api/* /api/* {
+        to api:8080
+    }
+
+    # Sync routes
+    reverse_proxy /sync/* /sync/* {
+        to api:8080
+    }
+
+    # SPA fallback for web client
+    try_files {path} /index.html
+
+    # Static assets caching
+    handle_path /assets/* {
+        root * /app/internal/webui/dist
+        file_server
+        header Cache-Control "public, max-age=31536000, immutable"
+    }
+
+    # Health check
+    handle /health/* {
+        reverse_proxy api:8080
+    }
+
+    # Logging
+    log {
+        output file /var/log/caddy/access.log {
+            roll_size 10mb
+            roll_keep 10
+        }
+    }
+}
