@@ -57,6 +57,7 @@ func Load() (*Config, error) {
 		InvitationDefaultTTL: parseDuration("INVITATION_DEFAULT_TTL", 7*24*time.Hour),
 		MaxUploadBytes:     parseInt64("MAX_UPLOAD_BYTES", 12*1024*1024),
 		LogLevel:           getEnv("LOG_LEVEL", "info"),
+		TrustedProxies:     parseStringSlice("TRUSTED_PROXIES", nil),
 	}
 
 	if c.DatabaseURL == "" {
@@ -101,4 +102,46 @@ func parseInt64(key string, fallback int64) int64 {
 		}
 	}
 	return fallback
+}
+
+// parseStringSlice splits a comma-separated env var into a slice of strings.
+func parseStringSlice(key string, fallback []string) []string {
+	if v := os.Getenv(key); v != "" {
+		result := make([]string, 0)
+		for _, s := range splitCSV(v) {
+			s = trim(s)
+			if s != "" {
+				result = append(result, s)
+			}
+		}
+		return result
+	}
+	return fallback
+}
+
+func splitCSV(s string) []string {
+	result := make([]string, 0, 1)
+	start := 0
+	for i := 0; i < len(s); i++ {
+		if s[i] == ',' {
+			result = append(result, s[start:i])
+			start = i + 1
+		}
+	}
+	if start < len(s) {
+		result = append(result, s[start:])
+	}
+	return result
+}
+
+func trim(s string) string {
+	i := 0
+	for i < len(s) && (s[i] == ' ' || s[i] == '\t') {
+		i++
+	}
+	j := len(s)
+	for j > i && (s[j-1] == ' ' || s[j-1] == '\t') {
+		j--
+	}
+	return s[i:j]
 }

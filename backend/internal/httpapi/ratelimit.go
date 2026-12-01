@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"math"
+	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -101,13 +103,33 @@ var authRateLimiters = struct {
 
 // rateLimitMiddleware returns a middleware that enforces rate limits on auth
 // endpoints based on the client IP.
-func rateLimitMiddleware(limiter *rateLimiter, key string) func(http.Handler) http.Handler {
+func rateLimitMiddleware(limiter *rateLimiter, key string, trustedProxies []string) func(http.Handler) http.Handler {
+	// Build a set of trusted CIDR ranges
+	trusted := make([]*net.IPNet, 0, len(trustedProxies))
+	for _, cidr := range trustedProxies {
+		_, subnet, err := net.ParseCIDR(cidr)
+		if err != nil {
+			// Treat as a single IP
+			ip := net.ParseIP(strings.TrimSpace(cidr))
+			if ip != nil {
+				bit := 32
+				if ip.To4() == nil {
+					bit = 128
+				}
+				subnet = &net.IPNet{IP: ip, Mask: net.CIDRMask(bit, bit)}
+			}
+		}
+		if subnet != nil {
+			trusted = append(trusted, subnet)
+		}
+	}
+
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ip := clientIP(r)
+			ip := clientIP(r, trusted)
 			if !limiter.allow(ip + ":" + key) {
 				retryAfter := limiter.retryAfter(ip + ":" + key)
-			seconds := int(math.Ceil(retryAfter.Seconds()))
+				seconds := int(math.Ceil(retryAfter.Seconds()))
 				if seconds < 1 {
 					seconds = 1
 				}
@@ -136,19 +158,30 @@ func itoa(i int) string {
 }
 
 // clientIP extracts the client IP from the request.
-func clientIP(r *http.Request) string {
-	// Check X-Forwarded-For first (behind proxy)
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		// Take the first IP (original client)
-		parts := splitIP(xff)
-		if len(parts) > 0 {
-			return parts[0]
-		}
+// If trustedProxies is non-empty, X-Forwarded-For and X-Real-IP are only
+// trusted when the immediate connection comes from a trusted proxy.
+func clientIP(r *http.Request, trustedProxies []*net.IPNet) string {
+	// Check if the immediate peer is a trusted proxy
+	peer := r.RemoteAddr
+	if idx := last(peer, ':'); idx != -1 {
+		peer = peer[:idx]
 	}
+	isTrusted := len(trustedProxies) == 0 || isTrustedPeer(peer, trustedProxies)
 
-	// Check X-Real-IP
-	if xri := r.Header.Get("X-Real-IP"); xri != "" {
-		return xri
+	// Check X-Forwarded-For first (behind proxy)
+	if isTrusted {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			// Take the first IP (original client)
+			parts := splitIP(xff)
+			if len(parts) > 0 {
+				return strings.TrimSpace(parts[0])
+			}
+		}
+
+		// Check X-Real-IP
+		if xri := r.Header.Get("X-Real-IP"); xri != "" {
+			return strings.TrimSpace(xri)
+		}
 	}
 
 	// Fall back to RemoteAddr
@@ -157,6 +190,20 @@ func clientIP(r *http.Request) string {
 		return ip[:idx]
 	}
 	return ip
+}
+
+// isTrustedPeer checks if the given IP is within any of the trusted CIDR ranges.
+func isTrustedPeer(ipStr string, trusted []*net.IPNet) bool {
+	ip := net.ParseIP(ipStr)
+	if ip == nil {
+		return false
+	}
+	for _, cidr := range trusted {
+		if cidr.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 func splitIP(s string) []string {

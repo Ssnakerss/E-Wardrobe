@@ -30,6 +30,7 @@ type RouterConfig struct {
 	PhotoRepo    *photos.Repository
 	CookieSecure bool
 	SessionTTL   time.Duration
+	TrustedProxies []string
 }
 
 // NewRouter creates and configures the HTTP router.

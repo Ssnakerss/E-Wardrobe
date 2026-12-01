@@ -30,9 +30,10 @@ const (
 // authHandler serves the authentication endpoints (register, login, logout,
 // session introspection, invitations and password recovery).
 type authHandler struct {
-	pool         *database.Pool
-	cookieSecure bool
-	sessionTTL   time.Duration
+	pool           *database.Pool
+	cookieSecure   bool
+	sessionTTL     time.Duration
+	trustedProxies []string
 }
 
 func newAuthHandler(cfg RouterConfig) *authHandler {
@@ -42,9 +43,10 @@ func newAuthHandler(cfg RouterConfig) *authHandler {
 	}
 
 	return &authHandler{
-		pool:         cfg.Pool,
-		cookieSecure: cfg.CookieSecure,
-		sessionTTL:   ttl,
+		pool:           cfg.Pool,
+		cookieSecure:   cfg.CookieSecure,
+		sessionTTL:     ttl,
+		trustedProxies: cfg.TrustedProxies,
 	}
 }
 
@@ -55,17 +57,17 @@ func newAuthHandler(cfg RouterConfig) *authHandler {
 func (h *authHandler) registerRoutes(r chi.Router) {
 	// Rate-limited public auth endpoints
 	rateLimited := r.With(
-		rateLimitMiddleware(authRateLimiters.validate, "validate"),
+		rateLimitMiddleware(authRateLimiters.validate, "validate", h.trustedProxies),
 	)
 	rateLimited.Post("/auth/invitations/validate", h.validateInvitation)
 
 	rateLimited = r.With(
-		rateLimitMiddleware(authRateLimiters.register, "register"),
+		rateLimitMiddleware(authRateLimiters.register, "register", h.trustedProxies),
 	)
 	rateLimited.Post("/auth/register", h.register)
 
 	rateLimited = r.With(
-		rateLimitMiddleware(authRateLimiters.login, "login"),
+		rateLimitMiddleware(authRateLimiters.login, "login", h.trustedProxies),
 	)
 	rateLimited.Post("/auth/login", h.login)
 
@@ -81,7 +83,7 @@ func (h *authHandler) registerRoutes(r chi.Router) {
 	sessionScoped.Delete("/auth/logout", h.logout)
 
 	rateLimited = r.With(
-		rateLimitMiddleware(authRateLimiters.recovery, "recovery"),
+		rateLimitMiddleware(authRateLimiters.recovery, "recovery", h.trustedProxies),
 	)
 	rateLimited.Post("/auth/recovery/validate", h.recoveryValidate)
 	rateLimited.Post("/auth/recovery/complete", h.recoveryComplete)

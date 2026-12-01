@@ -91,18 +91,19 @@ func main() {
 
 	// Build router config
 	routerCfg := httpapi.RouterConfig{
-		Pool:         pool,
-		Store:        store,
-		TmpDir:       cfg.PhotoStorageDir,
-		Journal:      journal,
-		CatSvc:       catSvc,
-		CatRepo:      catRepo,
-		ItemSvc:      itemSvc,
-		ItemRepo:     itemRepo,
-		PhotoSvc:     photoSvc,
-		PhotoRepo:    photoRepo,
-		CookieSecure: cfg.SessionCookieSecure,
-		SessionTTL:   cfg.SessionTTL,
+		Pool:           pool,
+		Store:          store,
+		TmpDir:         cfg.PhotoStorageDir,
+		Journal:        journal,
+		CatSvc:         catSvc,
+		CatRepo:        catRepo,
+		ItemSvc:        itemSvc,
+		ItemRepo:       itemRepo,
+		PhotoSvc:       photoSvc,
+		PhotoRepo:      photoRepo,
+		CookieSecure:   cfg.SessionCookieSecure,
+		SessionTTL:     cfg.SessionTTL,
+		TrustedProxies: cfg.TrustedProxies,
 	}
 
 	// Main router
