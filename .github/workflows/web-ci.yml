@@ -28,7 +28,9 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version-file: '.node-version'
+          # node-version-file is resolved from the repository root, not from
+          # defaults.run.working-directory — the path must include web/.
+          node-version-file: 'web/.node-version'
           cache: 'npm'
           cache-dependency-path: web/package-lock.json
 
