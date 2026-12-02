@@ -326,18 +326,97 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
   function renderTree(nodes: CategoryNode[], depth: number): HTMLElement {
     const ul = element({
       tag: 'ul',
-      attrs: { className: 'category-tree' },
+      attrs: { className: 'category-tree', role: 'tree' },
       children: nodes.map((node) => renderNode(node, depth)),
     });
+
+    // Attach keyboard navigation to the tree
+    ul.addEventListener('keydown', (e: KeyboardEvent) => {
+      const focused = document.activeElement;
+      if (!focused || !ul.contains(focused)) return;
+
+      const currentNode = focused.closest('.category-node') as HTMLElement | null;
+      if (!currentNode) return;
+
+      const allNodes = Array.from(ul.querySelectorAll('.category-node'));
+      const currentIndex = allNodes.indexOf(currentNode);
+      if (currentIndex === -1) return;
+
+      let targetIndex = -1;
+
+      switch (e.key) {
+        case 'ArrowDown': {
+          e.preventDefault();
+          // Find next visible node (skip collapsed subtrees)
+          for (let i = currentIndex + 1; i < allNodes.length; i++) {
+            const next = allNodes[i];
+            const parent = next.parentElement?.closest('.category-node');
+            if (!parent || !parent.classList.contains('category-node--collapsed')) {
+              targetIndex = i;
+              break;
+            }
+          }
+          break;
+        }
+        case 'ArrowUp': {
+          e.preventDefault();
+          for (let i = currentIndex - 1; i >= 0; i--) {
+            targetIndex = i;
+            break;
+          }
+          break;
+        }
+        case 'ArrowRight': {
+          e.preventDefault();
+          const nodeId = currentNode.getAttribute('data-category-id');
+          if (nodeId) {
+            handleToggleExpand(nodeId);
+          }
+          return;
+        }
+        case 'ArrowLeft': {
+          e.preventDefault();
+          const nodeId = currentNode.getAttribute('data-category-id');
+          if (nodeId) {
+            handleToggleExpand(nodeId);
+          }
+          return;
+        }
+        case 'Home': {
+          e.preventDefault();
+          targetIndex = 0;
+          break;
+        }
+        case 'End': {
+          e.preventDefault();
+          targetIndex = allNodes.length - 1;
+          break;
+        }
+        default:
+          return;
+      }
+
+      if (targetIndex >= 0 && targetIndex < allNodes.length) {
+        const nameSpan = allNodes[targetIndex].querySelector('.category-name');
+        if (nameSpan) {
+          (nameSpan as HTMLElement).focus();
+        }
+      }
+    });
+
     return ul;
   }
 
   function renderNode(node: CategoryNode, depth: number): HTMLElement {
+    const isExpanded = node.expanded ?? false;
     const li = element({
       tag: 'li',
       attrs: {
-        className: `category-node category-node--depth-${depth}`,
+        className: `category-node category-node--depth-${depth}${isExpanded ? '' : ' category-node--collapsed'}`,
         'data-category-id': node.id,
+        tabindex: '0',
+        role: 'treeitem',
+        'aria-expanded': node.children.length > 0 ? String(isExpanded) : undefined,
       },
       children: [renderNodeContent(node)],
     });

@@ -699,6 +699,21 @@
   flex-shrink: 0;
 }
 
+/* Keyboard focus styles for tree navigation */
+.category-name:focus {
+  outline: none;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--focus-ring);
+}
+
+.category-node[aria-expanded='true'] > .category-row .btn--toggle {
+  transform: rotate(0deg);
+}
+
+.category-node[aria-expanded='false'] > .category-row .btn--toggle {
+  transform: rotate(-90deg);
+}
+
 .btn--rename:hover {
   color: var(--color-info);
   border-color: var(--color-info);
