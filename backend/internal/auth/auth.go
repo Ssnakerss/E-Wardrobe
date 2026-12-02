@@ -14,6 +14,7 @@ import (
 var (
 	ErrUserNotFound    = errors.New("user not found")
 	ErrInvalidPassword = errors.New("invalid password")
+	ErrUserDisabled    = errors.New("user account is disabled")
 	ErrSessionExpired  = errors.New("session expired")
 )
 
@@ -52,7 +53,14 @@ func AuthenticateUser(ctx context.Context, q sqlc.Querier, email string, passwor
 		return nil, fmt.Errorf("get user: %w", err)
 	}
 
-	if !VerifyPassword(password, user.PasswordHash) {
+	if user.Status != "active" {
+		return nil, ErrUserDisabled
+	}
+	b, err := VerifyPassword(password, user.PasswordHash)
+	if err != nil {
+		return nil, err
+	}
+	if !b {
 		return nil, ErrInvalidPassword
 	}
 

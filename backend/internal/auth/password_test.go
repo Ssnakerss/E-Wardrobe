@@ -33,26 +33,39 @@ func TestHashPassword_SamePasswordDifferentHashes(t *testing.T) {
 }
 
 func TestHashPassword_VerifyCorrectPassword(t *testing.T) {
-	pw := "mySecurePassword123!"
+	pw := "12qwaszx!@"
 	hash, err := HashPassword(pw)
+	t.Log("-:", hash, ":-")
 	require.NoError(t, err)
-
-	require.True(t, VerifyPassword(pw, hash))
+	b, err := VerifyPassword(pw, hash)
+	require.NoError(t, err)
+	require.True(t, b)
 }
 
 func TestHashPassword_VerifyWrongPassword(t *testing.T) {
 	hash, err := HashPassword("correct-password")
 	require.NoError(t, err)
 
-	require.False(t, VerifyPassword("wrong-password", hash))
+	b, err := VerifyPassword("wrong-password", hash)
+	require.NoError(t, err)
+	require.False(t, b)
+
 }
 
 func TestHashPassword_VerifyEmptyHash(t *testing.T) {
-	require.False(t, VerifyPassword("any", ""))
+
+	b, _ := VerifyPassword("any", "")
+
+	require.False(t, b)
+
 }
 
 func TestHashPassword_VerifyGarbageHash(t *testing.T) {
-	require.False(t, VerifyPassword("any", "not-a-valid-hash"))
+
+	b, err := VerifyPassword("any", "invalid hash")
+	require.Error(t, err)
+	require.False(t, b)
+
 }
 
 func TestHashPassword_EmptyPassword(t *testing.T) {
@@ -60,16 +73,27 @@ func TestHashPassword_EmptyPassword(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, hash)
 
-	require.True(t, VerifyPassword("", hash))
-	require.False(t, VerifyPassword("not-empty", hash))
+	b, err := VerifyPassword("", hash)
+	require.NoError(t, err)
+	require.True(t, b)
+
+	b, err = VerifyPassword("not-empty", hash)
+	require.NoError(t, err)
+	require.False(t, b)
 }
 
 func TestHashPassword_VeryShortPassword(t *testing.T) {
 	hash, err := HashPassword("a")
 	require.NoError(t, err)
 
-	require.True(t, VerifyPassword("a", hash))
-	require.False(t, VerifyPassword("ab", hash))
+	b, err := VerifyPassword("a", hash)
+	require.NoError(t, err)
+	require.True(t, b)
+
+	b, err = VerifyPassword("ab", hash)
+	require.NoError(t, err)
+	require.False(t, b)
+
 }
 
 func TestHashPassword_LongPassword(t *testing.T) {
@@ -81,7 +105,10 @@ func TestHashPassword_LongPassword(t *testing.T) {
 	hash, err := HashPassword(longPw)
 	require.NoError(t, err)
 
-	require.True(t, VerifyPassword(longPw, hash))
+	b, err := VerifyPassword(longPw, hash)
+	require.NoError(t, err)
+	require.True(t, b)
+
 }
 
 func TestGenerateRandomHex_DifferentEachTime(t *testing.T) {

@@ -53,8 +53,8 @@ test.describe('items', () => {
 
     test('filter by status', async ({ page }) => {
       const items = [
-        buildTestItem({ id: 'item-1', name: 'Active Item', status: 'active' }),
-        buildTestItem({ id: 'item-2', name: 'Archived Item', status: 'archived', archived: true }),
+        buildTestItem({ id: 'item-1', name: 'Active Item', status: null }),
+        buildTestItem({ id: 'item-2', name: 'Archived Item', status: null }),
       ];
       await mockItemsList(page, items);
       await page.reload();

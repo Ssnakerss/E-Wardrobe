@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -51,7 +52,10 @@ func printUsage() {
 }
 
 func buildOperator(ctx context.Context, databaseURL string) (*operator, error) {
-	pool, err := database.NewPool(ctx, databaseURL, nil)
+	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
+		Level: slog.LevelInfo,
+	}))
+	pool, err := database.NewPool(ctx, databaseURL, logger)
 	if err != nil {
 		return nil, fmt.Errorf("connect to database: %w", err)
 	}
@@ -83,7 +87,10 @@ func handleReconcile(args []string) {
 		os.Exit(1)
 	}
 
-	pool, err := database.NewPool(context.Background(), *databaseURL, nil)
+	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{
+		Level: slog.LevelInfo,
+	}))
+	pool, err := database.NewPool(context.Background(), *databaseURL, logger)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed to connect to database: %v\n", err)
 		os.Exit(1)
@@ -97,7 +104,7 @@ func handleReconcile(args []string) {
 	}
 
 	reconciler := storage.NewReconciler(pool, store)
-	scanned, removed, errs := reconciler.Run(context.Background(), nil)
+	scanned, removed, errs := reconciler.Run(context.Background(), logger)
 	fmt.Printf("Reconciliation: scanned=%d, removed=%d, errors=%d\n", scanned, removed, len(errs))
 	if len(errs) > 0 {
 		for _, e := range errs {

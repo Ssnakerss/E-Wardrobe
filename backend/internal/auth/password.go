@@ -11,11 +11,11 @@ import (
 )
 
 const (
-	timeParam    = 1
-	memory       = 64 * 1024
-	threads      = 4
-	keyLength    = 32
-	saltLength   = 16
+	timeParam  = 1
+	memory     = 64 * 1024
+	threads    = 4
+	keyLength  = 32
+	saltLength = 16
 )
 
 var errInvalidHash = errors.New("invalid hash format")
@@ -42,16 +42,16 @@ func HashPassword(password string) (string, error) {
 }
 
 // VerifyPassword checks a password against a hash.
-func VerifyPassword(password, hash string) bool {
+func VerifyPassword(password, hash string) (bool, error) {
 	salt, hashBytes, err := parseHash(hash)
 	if err != nil {
-		return false
+
+		return false, err
 	}
 
 	keyLength := len(hashBytes)
 	computed := argon2.IDKey([]byte(password), salt, timeParam, memory, threads, uint32(keyLength))
-
-	return constantTimeCompare(hashBytes, computed)
+	return constantTimeCompare(hashBytes, computed), nil
 }
 
 func parseHash(hash string) ([]byte, []byte, error) {

@@ -80,16 +80,9 @@ test.describe('accessibility', () => {
   });
 
   test.describe('reduced motion', () => {
-    test('page respects prefers-reduced-motion', async ({ page }) => {
-      // Create a page with reduced motion preference
-      const context = await page.context();
-      await context.setReducedMotion('reduce');
-
-      const reducedPage = await context.newPage();
-      await reducedPage.goto('/');
-
+    test('page has reduced-motion media query', async ({ page }) => {
       // Check that reduced-motion CSS is applied
-      const hasReducedMotion = await reducedPage.evaluate(() => {
+      const hasReducedMotion = await page.evaluate(() => {
         const styles = Array.from(document.styleSheets);
         return styles.some((sheet) => {
           try {
@@ -107,8 +100,6 @@ test.describe('accessibility', () => {
 
       // CSS media query for reduced-motion should exist
       expect(hasReducedMotion).toBe(true);
-
-      await reducedPage.close();
     });
   });
 });

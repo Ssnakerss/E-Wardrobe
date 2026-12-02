@@ -4,8 +4,8 @@
  */
 
 import { Page } from '@playwright/test';
-import type { Item, ItemInput, ItemFields } from '../api/items.js';
-import type { Category } from '../api/categories.js';
+import type { Item, ItemFields, ItemStatus, Season } from '../api/items.js';
+import type { CategoryFlat } from '../domain/category-tree.js';
 
 /**
  * Mock the auth/me endpoint to return a specific user.
@@ -107,7 +107,7 @@ export async function mockItemGet(page: Page, item: Item): Promise<void> {
 /**
  * Mock the categories list endpoint.
  */
-export async function mockCategoriesList(page: Page, categories: Category[]): Promise<void> {
+export async function mockCategoriesList(page: Page, categories: CategoryFlat[]): Promise<void> {
   await page.route('**/api/v1/categories*', (route) => {
     route.fulfill({
       status: 200,
@@ -164,7 +164,7 @@ export async function mockPhotoUpload(page: Page, photoId: string): Promise<void
 /**
  * Unset all routes for a page.
  */
-export async function clearRoutes(page: Page): Promise<void> {
+export async function clearRoutes(_page: Page): Promise<void> {
   // Playwright automatically clears routes when page navigates
   // This is a no-op placeholder for explicit cleanup
 }
@@ -182,11 +182,17 @@ export function buildTestItem(overrides?: Partial<ItemFields>): Item {
     purchase_price: '1500',
     purchase_year: 2024,
     storage_location: null,
-    season: 'all',
-    status: 'active',
-    archived: false,
-    tags: [],
+    season: null as unknown as Season | null,
+    status: 'stored' as ItemStatus,
+    brand: null,
+    description: null,
+    price_currency: null,
+    purchase_place: null,
+    last_worn_on: null,
+    color: null,
+    size: null,
     version: 1,
+    archived_at: null,
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
     photos: [],
@@ -195,14 +201,18 @@ export function buildTestItem(overrides?: Partial<ItemFields>): Item {
 }
 
 /**
- * Create a minimal valid Category for testing.
+ * Create a minimal valid CategoryFlat for testing.
  */
-export function buildTestCategory(overrides?: Partial<Omit<Category, 'id' | 'name' | 'parent_id' | 'sort_order' | 'created_at' | 'updated_at'>>): Category {
+export function buildTestCategory(
+  overrides?: Partial<Omit<CategoryFlat, 'id' | 'name' | 'parent_id' | 'sort_order'>>,
+): CategoryFlat {
   return {
     id: 'cat-test-001',
     name: 'Test Category',
     parent_id: null,
     sort_order: 0,
+    version: 1,
+    archived_at: null,
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
     ...overrides,

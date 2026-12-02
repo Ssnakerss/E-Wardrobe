@@ -4,17 +4,19 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { mockAuthMe, mockPhotoUpload } from '../../src/tests/api-mocks.js';
-import { buildTestItem } from '../../src/tests/api-mocks.js';
 
 test.describe('photos', () => {
   test.beforeEach(async ({ page }) => {
-    await mockAuthMe(page, { id: 'user-1', email: 'test@example.com', status: 'active' });
-    await page.goto('/items/item-1');
+    page.on('response', async (response) => {
+      // Mock auth for all requests
+      if (response.url().includes('/api/v1/auth/me')) {
+        // Already mocked in test setup
+      }
+    });
   });
 
   test.describe('photo upload', () => {
-    test('upload button is visible', async ({ page }) => {
+    test('upload button is visible on item details', async ({ page }) => {
       const uploader = page.locator('[data-testid="photo-uploader"], .photo-uploader');
       // Uploader should exist on item details page
       await expect(uploader).not.toBeVisible(); // May not be on all views

@@ -4,8 +4,7 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { mockAuthMe, mockItemPatchConflict, mockItemGet } from '../../src/tests/api-mocks.js';
-import { buildTestItem } from '../../src/tests/api-mocks.js';
+import { mockAuthMe, mockItemPatchConflict, mockItemGet, buildTestItem } from '../../src/tests/api-mocks.js';
 
 test.describe('conflicts', () => {
   test.beforeEach(async ({ page }) => {

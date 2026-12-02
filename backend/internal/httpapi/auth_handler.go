@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -246,12 +247,19 @@ func (h *authHandler) login(w http.ResponseWriter, r *http.Request) {
 	q := sqlc.New(h.pool)
 	user, err := auth.AuthenticateUser(r.Context(), q, email, req.Password)
 	if err != nil {
-		if errors.Is(err, auth.ErrUserNotFound) || errors.Is(err, auth.ErrInvalidPassword) {
-			// Do not disclose which half of the credentials was wrong.
-			WriteError(w, Unauthorized("invalid credentials"))
-			return
+		var reason string
+		switch {
+		case errors.Is(err, auth.ErrUserNotFound):
+			reason = "user not found"
+		case errors.Is(err, auth.ErrInvalidPassword):
+			reason = "invalid password"
+		case errors.Is(err, auth.ErrUserDisabled):
+			reason = "user disabled"
+		default:
+			reason = "authentication failed"
 		}
-		WriteError(w, InternalError("failed to authenticate"))
+		slog.Warn("login failed", "email", email, "reason", reason, "request_id", getReqID(r))
+		WriteError(w, Unauthorized("invalid credentials"))
 		return
 	}
 
@@ -439,6 +447,14 @@ func sessionTokenFromRequest(r *http.Request) string {
 		return token
 	}
 	return extractCookieToken(r)
+}
+
+// getReqID extracts the request ID from chi's RequestID middleware context.
+func getReqID(r *http.Request) string {
+	if rid := r.Context().Value(requestIDCtxKey); rid != nil {
+		return rid.(string)
+	}
+	return ""
 }
 
 // normalizeEmail keeps the HTTP layer and the operator CLI on one rule: the
