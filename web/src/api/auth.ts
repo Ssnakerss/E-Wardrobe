@@ -3,7 +3,7 @@
  */
 
 import { apiPost, apiDelete } from './client.js';
-import type { User } from './auth-store.js';
+import type { User } from '../app/auth-store.js';
 
 export interface InvitationValidateResponse {
   email: string | null;

@@ -5,7 +5,7 @@
 import { element, on } from '../dom/element.js';
 import { navigate } from '../app/router.js';
 import { login } from '../api/auth.js';
-import { setAuthenticated } from '../api/auth-store.js';
+import { setAuthenticated } from '../app/auth-store.js';
 import { createToast } from '../components/toast.js';
 
 let isLoading = false;

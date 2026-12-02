@@ -34,6 +34,8 @@ export function createItemCard(props: ItemCardProps): HTMLElement {
                 src: `/api/v1/photos/${photo.id}/content?variant=thumbnail`,
                 alt: props.item.name,
                 loading: 'lazy',
+                width: '260',
+                height: '180',
               },
             }),
           ]

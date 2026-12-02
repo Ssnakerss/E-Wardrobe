@@ -2,7 +2,7 @@
  * Auth store - manages user state and CSRF lifecycle.
  */
 
-import { clearCsrfState } from './csrf.js';
+import { clearCsrfState } from '../api/csrf.js';
 
 export interface User {
   id: string;

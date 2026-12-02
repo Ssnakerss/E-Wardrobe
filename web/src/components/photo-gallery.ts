@@ -288,9 +288,7 @@ export function createPhotoGallery(opts: PhotoGalleryOptions): HTMLElement {
 
   // Get thumbnail URL for a photo
   function getPhotoThumbnailUrl(photo: Photo): string {
-    // In production, this would be a thumbnail URL from the API
-    // For now, use the full photo URL with a hint for the server
-    return `/api/v1/photos/${photo.id}/thumbnail`;
+    return `/api/v1/photos/${photo.id}/content?variant=thumbnail`;
   }
 
   // Open lightbox with full-size photo
@@ -323,7 +321,7 @@ export function createPhotoGallery(opts: PhotoGalleryOptions): HTMLElement {
         element({
           tag: 'img',
           attrs: {
-            src: `/api/v1/photos/${photo.id}/original`,
+            src: `/api/v1/photos/${photo.id}/content?variant=original`,
             alt: `Photo ${photo.sort_order + 1}`,
             className: 'lightbox__image',
           },
@@ -378,7 +376,7 @@ export function createPhotoGallery(opts: PhotoGalleryOptions): HTMLElement {
       if (img) {
         const photo = sorted[currentIndex];
         if (photo) {
-          (img as HTMLImageElement).src = `/api/v1/photos/${photo.id}/original`;
+          (img as HTMLImageElement).src = `/api/v1/photos/${photo.id}/content?variant=original`;
         }
       }
     }

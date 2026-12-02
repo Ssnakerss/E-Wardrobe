@@ -60,11 +60,11 @@ export async function deleteCategory(id: string, baseVersion: number): Promise<v
 }
 
 /**
- * Archive a category (soft delete via update).
+ * Archive a category (soft delete via DELETE with base_version query param).
+ * Matches backend: DELETE /categories/{id}?base_version=N
  */
-export async function archiveCategory(id: string, baseVersion: number): Promise<CategoryFlat> {
-  return apiPatch<CategoryFlat>(`/api/v1/categories/${id}`, {
-    base_version: baseVersion,
-    fields: { archived_at: new Date().toISOString() },
-  });
+export async function archiveCategory(id: string, baseVersion: number): Promise<void> {
+  const url = new URL(`/api/v1/categories/${id}`, config.apiBase);
+  url.searchParams.append('base_version', String(baseVersion));
+  await apiFetch('DELETE', url.toString());
 }

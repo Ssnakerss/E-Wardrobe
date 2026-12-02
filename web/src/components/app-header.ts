@@ -3,7 +3,7 @@
  */
 
 import { element, on } from '../dom/element.js';
-import { getAuthState } from '../api/auth-store.js';
+import { getAuthState } from '../app/auth-store.js';
 import { navigate } from '../app/router.js';
 
 export function createAppHeader(): HTMLElement {
@@ -127,13 +127,13 @@ function render(header: HTMLElement): void {
       on(logoutBtn as EventTarget, 'click', async () => {
         try {
           const { logout } = await import('../api/auth.js');
-          const { clearAuth } = await import('../api/auth-store.js');
+          const { clearAuth } = await import('../app/auth-store.js');
           await logout();
           clearAuth();
           navigate('/login');
         } catch {
           // On error, clear auth anyway
-          const { clearAuth } = await import('../api/auth-store.js');
+          const { clearAuth } = await import('../app/auth-store.js');
           clearAuth();
           navigate('/login');
         }

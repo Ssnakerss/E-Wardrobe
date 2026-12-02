@@ -2,7 +2,7 @@
  * Application lifecycle - bootstraps auth, sets up router, mounts app shell.
  */
 
-import { bootstrapAuth, handleUnauthorized } from '../api/auth-store.js';
+import { bootstrapAuth, handleUnauthorized } from './auth-store.js';
 import { startRouter } from './router.js';
 import { registerRoutes } from './routes.js';
 import { createAppHeader } from '../components/app-header.js';

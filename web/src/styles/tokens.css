@@ -83,65 +83,16 @@
 }
 
 /* ==========================================================================
-   Reset
+   Base typography and body styles
    ========================================================================== */
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-html {
-  line-height: 1.5;
-  -webkit-text-size-adjust: 100%;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
 body {
-  margin: 0;
   font-family: var(--font-family);
   font-size: var(--font-size-base);
   line-height: 1.6;
   color: var(--color-text);
   background-color: var(--color-bg);
   min-height: 100vh;
-}
-
-h1,
-h2,
-h3,
-h4,
-h5,
-h6 {
-  margin: 0;
-  font-weight: 700;
-  line-height: 1.3;
-}
-
-p {
-  margin: 0;
-}
-
-ul,
-ol {
-  margin: 0;
-  padding: 0;
-}
-
-img,
-svg {
-  display: block;
-  max-width: 100%;
-}
-
-button,
-input,
-select,
-textarea {
-  font: inherit;
-  color: inherit;
 }
 
 a {
@@ -155,48 +106,7 @@ a:hover {
   text-decoration: none;
 }
 
-/* ==========================================================================
-   Base
-   ========================================================================== */
-
-body {
-  display: flex;
-  flex-direction: column;
-}
-
-main {
-  flex: 1;
-  padding: var(--space-lg);
-  max-width: 1280px;
-  width: 100%;
-  margin: 0 auto;
-}
-
-html {
-  scroll-behavior: smooth;
-}
-
 ::selection {
   background: var(--color-primary-light);
   color: var(--color-primary-dark);
-}
-
-/* ==========================================================================
-   Utilities
-   ========================================================================== */
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border-width: 0;
-}
-
-.visually-hidden {
-  visibility: hidden;
 }
