@@ -8,6 +8,7 @@ import { navigate } from '../app/router.js';
 import { fetchItems, type Item, type ItemsQueryParams } from '../api/items.js';
 import { fetchCategories } from '../api/categories.js';
 import { createItemCard } from '../components/item-card.js';
+import { createItemTable } from '../components/item-table.js';
 import { createItemFilters } from '../components/item-filters.js';
 import { createLoadingState } from '../components/loading-state.js';
 import { createEmptyState } from '../components/empty-state.js';
@@ -252,7 +253,19 @@ export class ItemsView implements View {
           );
         }
       } else {
-        mainContent.appendChild(this.renderTable());
+        mainContent.appendChild(
+          createItemTable({
+            items: this.items,
+            categories: this.categories,
+            onEdit: (itemId: string) => navigate(`/items/${itemId}/edit`),
+            onDelete: async (_itemId: string) => {
+              const confirmed = confirm('Delete this item?');
+              if (!confirmed) return;
+              // Delete implementation would go here
+            },
+            onRowClick: (itemId: string) => navigate(`/items/${itemId}`),
+          }),
+        );
       }
     }
 
@@ -285,71 +298,5 @@ export class ItemsView implements View {
     if (addBtn) {
       this.cleanup.push(on(addBtn, 'click', () => navigate('/items/new')));
     }
-  }
-
-  private renderTable(): HTMLElement {
-    const table = element({
-      tag: 'table',
-      className: 'items-table',
-      attrs: { role: 'grid' },
-      children: [
-        element({
-          tag: 'thead',
-          children: [
-            element({
-              tag: 'tr',
-              children: [
-                element({ tag: 'th', attrs: { scope: 'col' }, children: ['Name'] }),
-                element({ tag: 'th', attrs: { scope: 'col' }, children: ['Category'] }),
-                element({ tag: 'th', attrs: { scope: 'col' }, children: ['Brand'] }),
-                element({ tag: 'th', attrs: { scope: 'col' }, children: ['Price'] }),
-                element({ tag: 'th', attrs: { scope: 'col' }, children: ['Status'] }),
-                element({ tag: 'th', attrs: { scope: 'col' }, children: ['Actions'] }),
-              ],
-            }),
-          ],
-        }),
-        element({
-          tag: 'tbody',
-          children: this.items.map((item) =>
-            element({
-              tag: 'tr',
-              attrs: { 'data-item-id': item.id, role: 'row' },
-              children: [
-                element({ tag: 'td', children: [item.name] }),
-                element({ tag: 'td', children: ['—'] }),
-                element({ tag: 'td', children: [item.brand || '—'] }),
-                element({
-                  tag: 'td',
-                  children: [
-                    item.purchase_price
-                      ? `${item.purchase_price} ${item.price_currency ?? ''}`
-                      : '—',
-                  ],
-                }),
-                element({ tag: 'td', children: [item.status] }),
-                element({
-                  tag: 'td',
-                  children: [
-                    element({
-                      tag: 'button',
-                      attrs: {
-                        type: 'button',
-                        className: 'btn btn--icon',
-                        'data-action': 'edit',
-                        'data-item-id': item.id,
-                      },
-                      children: ['Edit'],
-                    }),
-                  ],
-                }),
-              ],
-            }),
-          ),
-        }),
-      ],
-    });
-
-    return table;
   }
 }
