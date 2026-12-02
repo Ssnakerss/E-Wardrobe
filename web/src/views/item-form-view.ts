@@ -16,7 +16,8 @@ import {
   type Season,
   type ItemStatus,
 } from '../api/items.js';
-import { buildItemPatch, parsePrice, validateItemForm } from '../domain/item.js';
+import { buildItemPatch, validateItemForm } from '../domain/item.js';
+import { parsePrice } from '../domain/money.js';
 import { createToast } from '../components/toast.js';
 
 interface FormField {

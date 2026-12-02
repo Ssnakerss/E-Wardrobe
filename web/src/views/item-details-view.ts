@@ -8,7 +8,7 @@ import { navigate, getCurrentParams } from '../app/router.js';
 import { fetchItem, updateItem, archiveItem, deleteItem, type Item } from '../api/items.js';
 import { createConfirmDialog } from '../components/confirm-dialog.js';
 import { createConflictDialog } from '../components/conflict-dialog.js';
-import { formatPrice } from '../domain/item.js';
+import { formatPrice } from '../domain/money.js';
 import { createToast } from '../components/toast.js';
 import { createPhotoUploader } from '../components/photo-uploader.js';
 import { createPhotoGallery } from '../components/photo-gallery.js';

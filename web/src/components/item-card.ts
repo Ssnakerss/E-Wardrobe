@@ -4,7 +4,7 @@
 
 import { element } from '../dom/element.js';
 import type { Item } from '../api/items.js';
-import { formatPrice } from '../domain/item.js';
+import { formatPrice } from '../domain/money.js';
 
 interface ItemCardProps {
   item: Item;

@@ -5,11 +5,10 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildItemPatch,
-  parsePrice,
-  formatPrice,
   validateItemForm,
   serializeQueryParams,
 } from './item.js';
+import { parsePrice, formatPrice } from './money.js';
 import type { Item, ItemFields } from '../api/items.js';
 
 function createItem(overrides: Partial<Item> = {}): Item {

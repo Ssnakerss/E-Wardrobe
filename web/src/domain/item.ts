@@ -1,8 +1,10 @@
 /**
- * Domain functions for items: patch building, price handling, validation.
+ * Domain functions for items: patch building, validation, query params.
+ * Price handling is in money.ts.
  */
 
 import type { Item, ItemPatch, ItemFields, ItemInput } from '../api/items.js';
+import { parsePrice } from './money.js';
 
 /**
  * Build a minimal ItemPatch from original and draft.
@@ -25,51 +27,6 @@ export function buildItemPatch(original: Item, draft: Partial<ItemFields>): Item
     base_version: original.version,
     fields,
   };
-}
-
-/**
- * Validate price string: must be integer major currency units.
- * Returns the validated string or null if invalid.
- */
-export function parsePrice(value: string): string | null {
-  if (!value || value.trim() === '') {
-    return null;
-  }
-
-  const trimmed = value.trim();
-
-  // Must be a non-negative integer
-  if (!/^(0|[1-9][0-9]*)$/.test(trimmed)) {
-    return null;
-  }
-
-  const num = Number(trimmed);
-  if (num < 0 || !Number.isInteger(num)) {
-    return null;
-  }
-
-  return trimmed;
-}
-
-/**
- * Format price with Intl.NumberFormat, using the currency.
- * Returns empty string if price or currency is null.
- */
-export function formatPrice(price: string | null, currency: string | null): string {
-  if (!price || !currency) {
-    return '';
-  }
-
-  try {
-    return new Intl.NumberFormat('ru-RU', {
-      style: 'currency',
-      currency,
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    }).format(Number(price));
-  } catch {
-    return `${price} ${currency}`;
-  }
 }
 
 /**
