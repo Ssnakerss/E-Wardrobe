@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/Ssnakerss/E-Wardrobe/internal/changejournal"
 	"github.com/Ssnakerss/E-Wardrobe/internal/categories"
+	"github.com/Ssnakerss/E-Wardrobe/internal/changejournal"
 	"github.com/Ssnakerss/E-Wardrobe/internal/items"
 	"github.com/Ssnakerss/E-Wardrobe/internal/photos"
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database"
@@ -16,43 +16,32 @@ import (
 
 // Service handles sync orchestration.
 type Service struct {
-	pool        *database.Pool
-	repo        *Repository
-	journal     *changejournal.Writer
-	catSvc      *categories.Service
-	itemSvc     *items.Service
-	photoSvc    *photos.Service
-	catRepo     *categories.Repository
-	itemRepo    *items.Repository
-	photoRepo   *photos.Repository
-	snapshotter *PullSnapshotter
+	pool     *database.Pool
+	repo     *Repository
+	catSvc   *categories.Service
+	itemSvc  *items.Service
+	photoSvc *photos.Service
 }
 
 // NewService creates a new sync service.
+//
+// There is no journal writer here on purpose: the domain services are the only
+// writers of sync_changes, so a push cannot write a second record for a change the
+// service already journalled.
 func NewService(
 	pool *database.Pool,
 	repo *Repository,
-	journal *changejournal.Writer,
 	catSvc *categories.Service,
 	itemSvc *items.Service,
 	photoSvc *photos.Service,
-	catRepo *categories.Repository,
-	itemRepo *items.Repository,
-	photoRepo *photos.Repository,
 ) *Service {
-	s := &Service{
-		pool:      pool,
-		repo:      repo,
-		journal:   journal,
-		catSvc:    catSvc,
-		itemSvc:   itemSvc,
-		photoSvc:  photoSvc,
-		catRepo:   catRepo,
-		itemRepo:  itemRepo,
-		photoRepo: photoRepo,
+	return &Service{
+		pool:     pool,
+		repo:     repo,
+		catSvc:   catSvc,
+		itemSvc:  itemSvc,
+		photoSvc: photoSvc,
 	}
-	s.snapshotter = NewPullSnapshotter(catRepo, itemRepo, photoRepo)
-	return s
 }
 
 // Push processes a push request from a client.
@@ -90,14 +79,8 @@ func (s *Service) Pull(ctx context.Context, userID uuid.UUID, since int64, limit
 		nextSince = since
 	}
 
-	// Enrich changes with full snapshots
-	enriched, err := s.snapshotter.GetChangeSnapshots(ctx, s.pool, userID, changes)
-	if err != nil {
-		return nil, fmt.Errorf("enrich snapshots: %w", err)
-	}
-
 	return &PullResponse{
-		Changes:   enriched,
+		Changes:   changes,
 		NextSince: nextSince,
 		HasMore:   hasMore,
 	}, nil
@@ -141,8 +124,10 @@ func (a *execAdapter) QueryRowContext(ctx context.Context, query string, args ..
 	return a.Tx.QueryRow(ctx, query, args...)
 }
 
-// dispatch routes a mutation to the appropriate domain applier.
-func (s *Service) dispatch(ctx context.Context, tx pgx.Tx, userID uuid.UUID, change changejournal.Change, operation string) error {
+// dispatch routes a mutation to the appropriate domain applier. It returns the
+// version the entity has after the change, which the push response reports to the
+// client as entity_version.
+func (s *Service) dispatch(ctx context.Context, tx pgx.Tx, userID uuid.UUID, change changejournal.Change, operation string) (int64, error) {
 	// Wrap pgx.Tx as database.Tx for domain methods
 	wrapped := &txAdapter{tx}
 
@@ -154,12 +139,12 @@ func (s *Service) dispatch(ctx context.Context, tx pgx.Tx, userID uuid.UUID, cha
 	case "photo":
 		return s.dispatchPhoto(ctx, wrapped, userID, change, operation)
 	default:
-		return fmt.Errorf("unknown entity type: %s", change.Entity)
+		return 0, fmt.Errorf("unknown entity type: %s", change.Entity)
 	}
 }
 
 // dispatchCategory routes a category mutation to the categories service.
-func (s *Service) dispatchCategory(ctx context.Context, tx database.Tx, userID uuid.UUID, change changejournal.Change, operation string) error {
+func (s *Service) dispatchCategory(ctx context.Context, tx database.Tx, userID uuid.UUID, change changejournal.Change, operation string) (int64, error) {
 	switch operation {
 	case "create":
 		return s.catSvc.ApplyCreate(ctx, tx, userID, change)
@@ -168,12 +153,12 @@ func (s *Service) dispatchCategory(ctx context.Context, tx database.Tx, userID u
 	case "delete":
 		return s.catSvc.ApplyDelete(ctx, tx, userID, change)
 	default:
-		return fmt.Errorf("unknown category operation: %s", operation)
+		return 0, fmt.Errorf("unknown category operation: %s", operation)
 	}
 }
 
 // dispatchItem routes an item mutation to the items service.
-func (s *Service) dispatchItem(ctx context.Context, tx database.Tx, userID uuid.UUID, change changejournal.Change, operation string) error {
+func (s *Service) dispatchItem(ctx context.Context, tx database.Tx, userID uuid.UUID, change changejournal.Change, operation string) (int64, error) {
 	switch operation {
 	case "create":
 		return items.ApplyCreate(ctx, tx, userID, change, s.itemSvc)
@@ -186,12 +171,12 @@ func (s *Service) dispatchItem(ctx context.Context, tx database.Tx, userID uuid.
 	case "unarchive":
 		return items.ApplyUnarchive(ctx, tx, userID, change, s.itemSvc)
 	default:
-		return fmt.Errorf("unknown item operation: %s", operation)
+		return 0, fmt.Errorf("unknown item operation: %s", operation)
 	}
 }
 
 // dispatchPhoto routes a photo mutation to the photos service.
-func (s *Service) dispatchPhoto(ctx context.Context, tx database.Tx, userID uuid.UUID, change changejournal.Change, operation string) error {
+func (s *Service) dispatchPhoto(ctx context.Context, tx database.Tx, userID uuid.UUID, change changejournal.Change, operation string) (int64, error) {
 	switch operation {
 	case "create":
 		return photos.ApplyCreate(ctx, tx, userID, change, s.photoSvc)
@@ -200,6 +185,6 @@ func (s *Service) dispatchPhoto(ctx context.Context, tx database.Tx, userID uuid
 	case "delete":
 		return photos.ApplyDelete(ctx, tx, userID, change, s.photoSvc)
 	default:
-		return fmt.Errorf("unknown photo operation: %s", operation)
+		return 0, fmt.Errorf("unknown photo operation: %s", operation)
 	}
 }

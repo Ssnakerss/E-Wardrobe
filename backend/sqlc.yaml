@@ -1,30 +1,85 @@
-# sqlc configuration for Wardrobe backend
+# sqlc configuration for the Wardrobe backend.
+#
+# sql/queries/*.sql is the source of truth for SQL. The Go layer in
+# internal/platform/database/sqlc is generated from it plus the migration files
+# and must not be edited by hand; the deliberate exceptions are adapters.go and
+# cycle_check.go, which survive regeneration. Regenerate with `make sqlc-gen`
+# from the backend directory.
 version: "2"
 
 sql:
   - engine: "postgresql"
     schema: "./internal/platform/migration/migrations"
-    queries: "queries"
+    queries: "./sql/queries"
     gen:
       go:
         package: "sqlc"
-        out: "../internal/platform/database/sqlc"
+        out: "./internal/platform/database/sqlc"
         sql_package: "pgx/v5"
-        emit_json_tags: true
+        # Statements are sent inline: the pool already caches prepared statements,
+        # and sqlc's own cache would fight the transaction/executor split we use.
         emit_prepared_queries: false
+        # The Querier interface is part of the internal API: internal/auth and the
+        # operator command take sqlc.Querier as a parameter, and their tests embed
+        # it to stub out only the queries they exercise.
         emit_interface: true
-        emit_exact_table_names: false
         emit_empty_slices: true
+        emit_exact_table_names: false
         overrides:
+          # A nullable column becomes a pointer, and a NOT NULL column keeps a plain
+          # value: that is how the domain already spells "absent" and "present", and
+          # it is what lets a repository tell "not provided" from "zero value".
+          # Entries with nullable: true must come first, because an entry without it
+          # matches both variants.
           - db_type: "uuid"
-            go_type: "uuid.UUID"
+            nullable: true
+            go_type:
+              import: "github.com/google/uuid"
+              type: "UUID"
+              pointer: true
+          - db_type: "uuid"
+            go_type: "github.com/google/uuid.UUID"
+          - db_type: "timestamptz"
+            nullable: true
+            go_type:
+              import: "time"
+              type: "Time"
+              pointer: true
           - db_type: "timestamptz"
             go_type: "time.Time"
-          - db_type: "int8"
-            go_type: "int64"
-          - db_type: "int2"
-            go_type: "int16"
-          - db_type: "bool"
-            go_type: "bool"
+          # last_worn_on is a date without a time zone, so a plain calendar day; the
+          # driver hands it over as a time.Time either way.
+          - db_type: "date"
+            nullable: true
+            go_type:
+              import: "time"
+              type: "Time"
+              pointer: true
+          - db_type: "date"
+            go_type: "time.Time"
+          - db_type: "text"
+            nullable: true
+            go_type:
+              type: "string"
+              pointer: true
+          - db_type: "pg_catalog.int8"
+            nullable: true
+            go_type:
+              type: "int64"
+              pointer: true
+          - db_type: "pg_catalog.int4"
+            nullable: true
+            go_type:
+              type: "int32"
+              pointer: true
+          - db_type: "pg_catalog.int2"
+            nullable: true
+            go_type:
+              type: "int16"
+              pointer: true
+          # Payload columns travel as decoded objects, which is what the change
+          # journal and the sync push path already hand to and expect from them.
+          # The object form is required because map[string]any is not a basic type.
           - db_type: "jsonb"
-            go_type: "map[string]any"
+            go_type:
+              type: "map[string]any"

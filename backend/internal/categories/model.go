@@ -23,9 +23,14 @@ type Category struct {
 
 // CategoryInput represents input for creating a category.
 type CategoryInput struct {
-	ParentID    *uuid.UUID
-	Name        string
-	SortOrder   int32
+	// ID is the identity of the new category. It stays nil for a REST POST, where
+	// the server picks a fresh UUID. A synced create passes the UUID the client
+	// generated for the mutation, so a category created offline keeps one identity
+	// everywhere and a retried mutation does not produce a second row.
+	ID        *uuid.UUID
+	ParentID  *uuid.UUID
+	Name      string
+	SortOrder int32
 }
 
 // CategoryPatch represents input for updating a category.

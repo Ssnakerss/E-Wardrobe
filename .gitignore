@@ -1,0 +1,43 @@
+# Line endings are normalised by .gitattributes (* text=auto eol=lf).
+# Keep this file anchored: a bare `dist/` here would also swallow
+# backend/internal/webui/dist, which is deliberately tracked (go:embed).
+
+# --- Go build output (backend) ---
+/backend/bin/
+/backend/dist/
+/backend/server.exe
+/backend/wardrobe.exe
+*.exe
+*.test
+*.out
+coverage.out
+
+# --- Local env and local data ---
+.env
+.env.local
+.env.*.local
+/backend/photos/
+/photos/
+
+# --- Node (web client; web/.gitignore covers the same, kept here as a
+#     guard for commands run from the repository root) ---
+node_modules/
+/web/dist/
+/web/coverage/
+/web/test-results/
+/web/playwright-report/
+
+# --- Logs and scratch ---
+*.log
+*.tmp
+
+# --- Operator notes kept out of the repository ---
+# Local fix trackers carry dev-DB credentials, so they stay uncommitted. The plan
+# document fix_20261126.md is tracked and holds no credentials; if a future tracker
+# is meant to be committed, strip the credentials first and add it with `git add -f`.
+/fix_20261129.md
+
+# --- OS ---
+.DS_Store
+Thumbs.db
+Desktop.ini

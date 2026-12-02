@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
@@ -10,6 +12,8 @@ import (
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // photoHandler holds dependencies for photo HTTP handlers.
@@ -36,26 +40,27 @@ func (h *photoHandler) registerPhotoRoutes(r chi.Router) {
 // createPhoto handles POST /items/{itemId}/photos.
 func (h *photoHandler) createPhoto(w http.ResponseWriter, r *http.Request) {
 	userID := GetUserIDFromContext(r)
-	itemID, err := uuid.Parse(chi.URLParam(r, "itemId"))
-	if err != nil {
-		RespondError(w, BadRequest("invalid item_id"))
+
+	itemID, appErr := itemIDFromURL(r)
+	if appErr != nil {
+		WriteError(w, appErr)
 		return
 	}
 
 	// Read file with size limit
 	r.Body = http.MaxBytesReader(w, r.Body, photos.MaxUploadSize+1024)
 	if err := r.ParseMultipartForm(photos.MaxUploadSize + 1024); err != nil {
-		RespondError(w, BadRequest("file too large"))
+		WriteError(w, BadRequest("file too large"))
 		return
 	}
 
 	file, header, err := r.FormFile("file")
 	if err != nil {
 		if err == http.ErrMissingFile {
-			RespondError(w, BadRequest("missing file"))
+			WriteError(w, BadRequest("missing file"))
 			return
 		}
-		RespondError(w, BadRequest("failed to read file"))
+		WriteError(w, BadRequest("failed to read file"))
 		return
 	}
 	defer file.Close()
@@ -63,34 +68,43 @@ func (h *photoHandler) createPhoto(w http.ResponseWriter, r *http.Request) {
 	// Validate content type
 	contentType := header.Header.Get("Content-Type")
 	if contentType != "image/jpeg" && contentType != "image/png" {
-		RespondError(w, photos.ValidationError("only JPEG and PNG images are supported"))
+		WriteError(w, ValidationError("only JPEG and PNG images are supported"))
 		return
 	}
 
 	// Get sort order from form or use last + 1
 	sortOrder := int32(0)
 	if sortOrderStr := r.FormValue("sort_order"); sortOrderStr != "" {
-		if v, err := strconv.ParseInt(sortOrderStr, 10, 32); err == nil {
-			sortOrder = int32(v)
+		v, err := strconv.ParseInt(sortOrderStr, 10, 32)
+		if err != nil {
+			WriteError(w, BadRequest("sort_order must be an integer"))
+			return
 		}
+		if v < 0 {
+			WriteError(w, ValidationError("sort_order must not be negative"))
+			return
+		}
+		sortOrder = int32(v)
 	}
 
-	var photo photos.Photo
-	photo, err = h.pipeline.UploadPhoto(r.Context(), userID, itemID, file, sortOrder)
+	// The pipeline stores the bytes and then writes the row and its journal record in
+	// one transaction of its own, so it takes no transaction here.
+	photo, err := h.pipeline.UploadPhoto(r.Context(), userID, itemID, file, sortOrder)
 	if err != nil {
-		RespondError(w, err)
+		WriteError(w, mapPhotoError(err))
 		return
 	}
 
-	RespondCreated(w, photo)
+	RespondCreated(w, photoJSON(photo))
 }
 
 // uploadPhotoContent handles PUT /items/{itemId}/photos/{photoId}/content.
 func (h *photoHandler) uploadPhotoContent(w http.ResponseWriter, r *http.Request) {
 	userID := GetUserIDFromContext(r)
-	photoID, err := uuid.Parse(chi.URLParam(r, "photoId"))
-	if err != nil {
-		RespondError(w, BadRequest("invalid photo_id"))
+
+	photoID, appErr := photoIDFromURL(r)
+	if appErr != nil {
+		WriteError(w, appErr)
 		return
 	}
 
@@ -98,52 +112,56 @@ func (h *photoHandler) uploadPhotoContent(w http.ResponseWriter, r *http.Request
 	r.Body = http.MaxBytesReader(w, r.Body, photos.MaxUploadSize+1024)
 	file, err := io.ReadAll(io.LimitReader(r.Body, photos.MaxUploadSize+1))
 	if err != nil {
-		RespondError(w, BadRequest("file too large"))
+		WriteError(w, BadRequest("file too large"))
 		return
 	}
 
 	fileReader := bytes.NewReader(file)
 
-	var photo photos.Photo
-	photo, err = h.pipeline.UploadContent(r.Context(), userID, photoID, fileReader)
+	photo, err := h.pipeline.UploadContent(r.Context(), userID, photoID, fileReader)
 	if err != nil {
-		RespondError(w, err)
+		WriteError(w, mapPhotoError(err))
 		return
 	}
 
-	RespondJSON(w, http.StatusOK, photo)
+	RespondOK(w, photoJSON(photo))
 }
 
 // getPhotoContent handles GET /photos/{photoId}/content.
+//
+// The pool is passed explicitly. These calls used to receive a nil executor, which
+// the repository happily accepted until it dereferenced it: the endpoint did not fail
+// with an error, it took the process down.
 func (h *photoHandler) getPhotoContent(w http.ResponseWriter, r *http.Request) {
 	userID := GetUserIDFromContext(r)
-	photoID, err := uuid.Parse(chi.URLParam(r, "photoId"))
-	if err != nil {
-		RespondError(w, BadRequest("invalid photo_id"))
+
+	photoID, appErr := photoIDFromURL(r)
+	if appErr != nil {
+		WriteError(w, appErr)
 		return
 	}
 
 	variant := r.URL.Query().Get("variant")
 	if variant != "thumbnail" && variant != "original" && variant != "" {
-		RespondError(w, BadRequest("invalid variant"))
+		WriteError(w, BadRequest("invalid variant"))
 		return
 	}
 
-	rc, err := h.svc.GetContent(r.Context(), nil, photoID, userID, variant)
+	// The metadata comes first: it decides the content type and the length, and a
+	// missing or foreign photo is answered before any bytes are streamed.
+	photo, err := h.svc.GetByID(r.Context(), h.pool, photoID, userID)
 	if err != nil {
-		RespondError(w, NotFound("photo not found"))
+		WriteError(w, mapPhotoError(err))
+		return
+	}
+
+	rc, err := h.svc.GetContent(r.Context(), h.pool, photoID, userID, variant)
+	if err != nil {
+		WriteError(w, mapPhotoError(err))
 		return
 	}
 	defer rc.Close()
 
-	// Get photo metadata for content type
-	photo, err := h.svc.GetByID(r.Context(), nil, photoID, userID)
-	if err != nil {
-		RespondError(w, NotFound("photo not found"))
-		return
-	}
-
-	// Set headers
 	w.Header().Set("Content-Type", "image/jpeg")
 	w.Header().Set("Cache-Control", "private")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -171,55 +189,221 @@ func (s nopSeeker) Seek(offset int64, whence int) (int64, error) {
 }
 
 // deletePhoto handles DELETE /photos/{photoId}.
+//
+// base_version comes from the query, as the contract states. Reading the version from
+// the row immediately before deleting made the guard pass by construction, so a photo
+// deleted on another device was deleted again here and the journal recorded a change
+// nobody had asked for.
 func (h *photoHandler) deletePhoto(w http.ResponseWriter, r *http.Request) {
 	userID := GetUserIDFromContext(r)
-	photoID, err := uuid.Parse(chi.URLParam(r, "photoId"))
-	if err != nil {
-		RespondError(w, BadRequest("invalid photo_id"))
+
+	photoID, appErr := photoIDFromURL(r)
+	if appErr != nil {
+		WriteError(w, appErr)
 		return
 	}
 
-	// Get current version
-	photo, err := h.svc.GetByID(r.Context(), nil, photoID, userID)
-	if err != nil {
-		RespondError(w, NotFound("photo not found"))
+	baseVersion, appErr := baseVersionFromQuery(r)
+	if appErr != nil {
+		WriteError(w, appErr)
 		return
 	}
 
-	err = h.svc.SoftDelete(r.Context(), nil, photoID, userID, photo.Version)
-	if err != nil {
-		RespondError(w, err)
+	if appErr := h.inTransaction(r.Context(), func(ctx context.Context, tx database.Tx) error {
+		return h.svc.SoftDelete(ctx, tx, photoID, userID, baseVersion)
+	}); appErr != nil {
+		WriteError(w, appErr)
 		return
 	}
 
 	RespondNoContent(w)
 }
 
+// photoOrderEntry is one photo in a reorder request.
+//
+// docs/openapi.yaml requires id and sort_order; the web client sends id and version
+// and lets the order of the array carry the position. Both shapes are accepted: a
+// missing sort_order is filled from the position in the array, and a missing version
+// is filled from the row inside the transaction.
+type photoOrderEntry struct {
+	ID        uuid.UUID `json:"id"`
+	SortOrder *int32    `json:"sort_order"`
+	Version   *int64    `json:"version"`
+}
+
+// updatePhotoOrderRequest is the body of the reorder endpoint.
+type updatePhotoOrderRequest struct {
+	Photos []photoOrderEntry `json:"photos"`
+}
+
+// toOrders turns the request entries into the reorder the service applies.
+//
+// An entry without sort_order takes its position in the array, which is how the web
+// gallery expresses order. The version the entry carries is kept as the guard the
+// service compares against the row, so a reorder cannot overwrite a change another
+// device made after this list was read.
+func (req updatePhotoOrderRequest) toOrders() ([]photos.PhotoOrder, *AppError) {
+	if len(req.Photos) == 0 {
+		return nil, ValidationError("photos must contain at least one photo")
+	}
+
+	orders := make([]photos.PhotoOrder, 0, len(req.Photos))
+	for position, entry := range req.Photos {
+		if entry.ID == uuid.Nil {
+			return nil, ValidationError("each photo entry needs an id")
+		}
+
+		order := photos.PhotoOrder{ID: entry.ID, SortOrder: int32(position)}
+		if entry.SortOrder != nil {
+			order.SortOrder = *entry.SortOrder
+		}
+		if order.SortOrder < 0 {
+			return nil, ValidationError("sort_order must not be negative")
+		}
+		if entry.Version != nil {
+			order.Version = *entry.Version
+		}
+
+		orders = append(orders, order)
+	}
+
+	return orders, nil
+}
+
 // updatePhotoOrder handles PUT /items/{itemId}/photos/order.
+//
+// The body used to be decoded as a bare array, which no client sent, and the answer
+// was 204 where the contract promises 200.
 func (h *photoHandler) updatePhotoOrder(w http.ResponseWriter, r *http.Request) {
 	userID := GetUserIDFromContext(r)
-	itemID, err := uuid.Parse(chi.URLParam(r, "itemId"))
+
+	itemID, appErr := itemIDFromURL(r)
+	if appErr != nil {
+		WriteError(w, appErr)
+		return
+	}
+
+	var req updatePhotoOrderRequest
+	if appErr := decodeJSON(w, r, &req); appErr != nil {
+		WriteError(w, appErr)
+		return
+	}
+
+	orders, appErr := req.toOrders()
+	if appErr != nil {
+		WriteError(w, appErr)
+		return
+	}
+
+	if appErr := h.inTransaction(r.Context(), func(ctx context.Context, tx database.Tx) error {
+		return h.svc.UpdatePhotoOrderBatch(ctx, tx, userID, itemID, orders)
+	}); appErr != nil {
+		WriteError(w, appErr)
+		return
+	}
+
+	// The contract answers this endpoint with 200 and no body.
+	RespondJSON(w, http.StatusOK, nil)
+}
+
+// --- helpers ---
+
+// inTransaction runs fn inside one transaction, so a reorder or a delete writes the
+// row and its journal record together or not at all, and returns the AppError the
+// client should be shown.
+func (h *photoHandler) inTransaction(ctx context.Context, fn func(context.Context, database.Tx) error) *AppError {
+	err := database.WithTransaction(ctx, h.pool, func(txCtx context.Context, pgTxCtx pgx.Tx) error {
+		return fn(txCtx, database.NewTxWrapper(pgTxCtx))
+	})
+	if err == nil {
+		return nil
+	}
+	return mapPhotoError(err)
+}
+
+func photoIDFromURL(r *http.Request) (uuid.UUID, *AppError) {
+	raw := chi.URLParam(r, "photoId")
+	if raw == "" {
+		return uuid.Nil, BadRequest("photo id is required")
+	}
+
+	id, err := uuid.Parse(raw)
 	if err != nil {
-		RespondError(w, BadRequest("invalid item_id"))
-		return
+		// Unknown and not yours are the same answer, so the endpoint cannot be used
+		// to test whether a photo exists in another account.
+		return uuid.Nil, NotFound("photo not found")
+	}
+	return id, nil
+}
+
+// mapPhotoError translates the photos service errors into the statuses the contract
+// promises.
+func mapPhotoError(err error) *AppError {
+	switch {
+	case errors.Is(err, photos.ErrPhotoNotFound):
+		return NotFound("photo not found")
+	case errors.Is(err, photos.ErrItemNotFound):
+		return NotFound("item not found")
+	case errors.Is(err, photos.ErrVersionConflict):
+		return Conflict("photo was modified concurrently, reload it and try again")
 	}
 
-	var orders []photos.PhotoOrder
-	if err := readJSON(r, &orders); err != nil {
-		RespondError(w, BadRequest(jsonUnknownFieldError(err)))
-		return
+	var domainErr *photos.AppError
+	if errors.As(err, &domainErr) {
+		return &AppError{
+			Code:    domainErr.Code,
+			Message: domainErr.Message,
+			Status:  domainErr.Status,
+			Details: domainErr.Details,
+		}
 	}
 
-	if len(orders) == 0 {
-		RespondError(w, BadRequest("empty orders"))
-		return
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		switch {
+		case pgErr.Code == "23505": // item_photos_pkey: a retried create with the same identity
+			return Conflict("a photo with this identity already exists")
+		case pgErr.Code == "23503" && pgErr.ConstraintName == "item_photos_item_fk":
+			// The foreign key is the only thing that can reject an item reference: it
+			// references items(id, user_id), so an item of another user and an item
+			// that does not exist fail identically, and both are answered as if the
+			// client had asked for a resource that is not there.
+			return NotFound("item not found")
+		case pgErr.Code == "23503", pgErr.Code == "23514":
+			return ValidationError("photo reference is invalid")
+		}
 	}
 
-	err = h.svc.UpdatePhotoOrderBatch(r.Context(), nil, userID, itemID, orders)
-	if err != nil {
-		RespondError(w, err)
-		return
-	}
+	return InternalError("failed to process photo")
+}
 
-	RespondNoContent(w)
+// photoJSON renders a photo as the Photo schema of docs/openapi.yaml.
+//
+// The domain struct has no JSON tags, so marshalling it directly answered with Go
+// field names and published user_id, object_key, thumbnail_key, content_hash and
+// processing_error: the storage layout of another account's file, in a read-only
+// response.
+func photoJSON(photo photos.Photo) map[string]any {
+	return map[string]any{
+		"id":         photo.ID,
+		"item_id":    photo.ItemID,
+		"sort_order": photo.SortOrder,
+		"status":     photo.Status,
+		"mime_type":  optString(photo.MimeType),
+		"size_bytes": optInt64(photo.SizeBytes),
+		"width":      optInt32(photo.Width),
+		"height":     optInt32(photo.Height),
+		"version":    photo.Version,
+	}
+}
+
+// photoListJSON renders the photos array of the item detail response. A photo that
+// has not finished processing is left out of the list only by the repository query,
+// not here, so the client sees the same rows the server considers current.
+func photoListJSON(list []photos.Photo) []map[string]any {
+	rendered := make([]map[string]any, 0, len(list))
+	for _, photo := range list {
+		rendered = append(rendered, photoJSON(photo))
+	}
+	return rendered
 }

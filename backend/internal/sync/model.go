@@ -1,7 +1,6 @@
 package sync
 
 import (
-	"github.com/Ssnakerss/E-Wardrobe/internal/changejournal"
 	"github.com/google/uuid"
 )
 
@@ -9,12 +8,12 @@ import (
 type MutationStatus string
 
 const (
-	StatusApplied        MutationStatus = "applied"
-	StatusDuplicate      MutationStatus = "duplicate"
-	StatusConflict       MutationStatus = "conflict"
-	StatusValidationError MutationStatus = "validation_error"
+	StatusApplied           MutationStatus = "applied"
+	StatusDuplicate         MutationStatus = "duplicate"
+	StatusConflict          MutationStatus = "conflict"
+	StatusValidationError   MutationStatus = "validation_error"
 	StatusDependencyMissing MutationStatus = "dependency_missing"
-	StatusMutationIDReused MutationStatus = "mutation_id_reused"
+	StatusMutationIDReused  MutationStatus = "mutation_id_reused"
 )
 
 // ValidEntityType checks if the entity type is supported.
@@ -37,11 +36,11 @@ func ValidOperation(op string) bool {
 
 // Mutation represents a client mutation from the outbox.
 type Mutation struct {
-	MutationID  uuid.UUID `json:"mutation_id"`
-	Entity      string    `json:"entity"`
-	EntityID    uuid.UUID `json:"entity_id"`
-	Operation   string    `json:"operation"`
-	BaseVersion int64     `json:"base_version"`
+	MutationID  uuid.UUID      `json:"mutation_id"`
+	Entity      string         `json:"entity"`
+	EntityID    uuid.UUID      `json:"entity_id"`
+	Operation   string         `json:"operation"`
+	BaseVersion int64          `json:"base_version"`
 	Payload     map[string]any `json:"payload"`
 }
 
@@ -58,8 +57,8 @@ type MutationResult struct {
 
 // PushRequest is the client push payload.
 type PushRequest struct {
-	InstallationID uuid.UUID    `json:"installation_id"`
-	Mutations      []Mutation   `json:"mutations"`
+	InstallationID uuid.UUID  `json:"installation_id"`
+	Mutations      []Mutation `json:"mutations"`
 }
 
 // PushResponse is the server response to a push request.
@@ -69,27 +68,26 @@ type PushResponse struct {
 
 // SyncChange represents a single change in the sync journal for pull responses.
 type SyncChange struct {
-	Seq           int64            `json:"seq"`
-	Entity        string           `json:"entity"`
-	EntityID      uuid.UUID        `json:"entity_id"`
-	Operation     string           `json:"operation"`
-	EntityVersion int64            `json:"entity_version"`
-	Payload       map[string]any   `json:"payload"`
+	Seq           int64          `json:"seq"`
+	Entity        string         `json:"entity"`
+	EntityID      uuid.UUID      `json:"entity_id"`
+	Operation     string         `json:"operation"`
+	EntityVersion int64          `json:"entity_version"`
+	Payload       map[string]any `json:"payload"`
 }
 
 // PullResponse is the server response to a pull request.
 type PullResponse struct {
-	Changes  []SyncChange `json:"changes"`
-	NextSince int64       `json:"next_since"`
-	HasMore  bool         `json:"has_more"`
+	Changes   []SyncChange `json:"changes"`
+	NextSince int64        `json:"next_since"`
+	HasMore   bool         `json:"has_more"`
 }
 
-// Applier applies a mutation to a domain entity.
-type Applier interface {
-	ApplyCreate(ctx interface{ ExecContext(interface{}, string, ...interface{}) (interface{}, error) }, userID uuid.UUID, mutation changejournal.Change) error
-	ApplyUpdate(ctx interface{ ExecContext(interface{}, string, ...interface{}) (interface{}, error) }, userID uuid.UUID, mutation changejournal.Change) error
-	ApplyDelete(ctx interface{ ExecContext(interface{}, string, ...interface{}) (interface{}, error) }, userID uuid.UUID, mutation changejournal.Change) error
-}
+// Applier is gone rather than updated. The interface that used to sit here took a
+// made-up exec context that nothing can implement, so nothing ever satisfied it, and
+// it described the appliers as if they were interchangeable plug-ins rather than
+// three domain entry points with different operations. The push handler calls each
+// domain package directly.
 
 // Snapshotter produces a full snapshot map for a given entity.
 type Snapshotter interface {

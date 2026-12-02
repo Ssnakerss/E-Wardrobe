@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"time"
@@ -25,12 +26,10 @@ type RouterConfig struct {
 	CatSvc       *categories.Service
 	CatRepo      *categories.Repository
 	ItemSvc      *items.Service
-	ItemRepo     *items.Repository
 	PhotoSvc     *photos.Service
 	PhotoRepo    *photos.Repository
 	CookieSecure bool
 	SessionTTL   time.Duration
-	TrustedProxies []string
 }
 
 // NewRouter creates and configures the HTTP router.
@@ -48,9 +47,10 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	// (logout, csrf, me), so the auth middleware is not mounted for them.
 	newAuthHandler(cfg).registerRoutes(r)
 
-	// Create sync service
+	// Create sync service. No journal writer is passed: the domain services are the
+	// only writers of sync_changes, so a push cannot journal a change twice.
 	syncRepo := sync.NewRepository(cfg.Pool)
-	syncSvc := sync.NewService(cfg.Pool, syncRepo, cfg.Journal, cfg.CatSvc, cfg.ItemSvc, cfg.PhotoSvc, cfg.CatRepo, cfg.ItemRepo, cfg.PhotoRepo)
+	syncSvc := sync.NewService(cfg.Pool, syncRepo, cfg.CatSvc, cfg.ItemSvc, cfg.PhotoSvc)
 
 	// Protected endpoints (require auth)
 	r.Group(func(r chi.Router) {
@@ -64,8 +64,9 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		// Categories
 		newCategoryHandler(cfg.CatSvc, cfg.Pool).registerRoutes(r)
 
-		// Items
-		itemHandler := newItemHandler(cfg.ItemSvc, cfg.Pool)
+		// Items. The photo service is there because an item detail response
+		// carries its photos, which the web gallery reads from that response.
+		itemHandler := newItemHandler(cfg.ItemSvc, cfg.PhotoSvc, cfg.Pool)
 		itemHandler.registerRoutes(r)
 
 		// Photos
@@ -87,8 +88,8 @@ func syncPushHandler(svc *sync.Service) http.HandlerFunc {
 		userID := GetUserIDFromContext(r)
 
 		var req sync.PushRequest
-		if err := readJSON(r, &req); err != nil {
-			WriteError(w, BadRequest(jsonUnknownFieldError(err)))
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			WriteError(w, BadRequest("invalid request body"))
 			return
 		}
 

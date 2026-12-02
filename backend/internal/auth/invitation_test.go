@@ -55,8 +55,8 @@ func TestCreateInvitationReturnsPlainTokenOnce(t *testing.T) {
 	if q.called.TokenHash != HashToken(inv.Token) {
 		t.Error("stored hash does not match the returned token")
 	}
-	if q.called.Email.String != email {
-		t.Errorf("stored e-mail = %q, want %q", q.called.Email.String, email)
+	if q.called.Email == nil || *q.called.Email != email {
+		t.Errorf("stored e-mail = %v, want %q", q.called.Email, email)
 	}
 }
 
