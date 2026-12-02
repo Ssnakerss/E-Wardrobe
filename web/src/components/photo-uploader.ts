@@ -5,6 +5,7 @@
 import { element, on, removeElement } from '../dom/element.js';
 import { PhotoUploadQueue, type UploadFile } from '../domain/photo.js';
 import { uploadPhoto, type Photo } from '../api/items.js';
+import { createToast } from './toast.js';
 
 export type PhotoUploaderStatus = 'idle' | 'uploading' | 'ready' | 'failed';
 
@@ -69,6 +70,13 @@ export function createPhotoUploader(opts: PhotoUploaderOptions): HTMLElement {
       const uploaded = queue.enqueue(file, itemId);
       if (uploaded) {
         jpegFiles.push(file);
+      } else {
+        // Validation failed
+        if (file.type !== 'image/jpeg') {
+          createToast({ type: 'error', message: 'Only JPEG files are supported' });
+        } else if (file.size > 12 * 1024 * 1024) {
+          createToast({ type: 'error', message: 'File too large (max 12 MiB)' });
+        }
       }
     }
 
@@ -243,6 +251,12 @@ export function createPhotoUploader(opts: PhotoUploaderOptions): HTMLElement {
     destroy: () => {
       destroyed = true;
       for (const fn of cleanupFns) fn();
+      // Revoke all object URLs to prevent memory leaks
+      for (const uploadFile of queue.files) {
+        if (uploadFile.preview.url) {
+          URL.revokeObjectURL(uploadFile.preview.url);
+        }
+      }
       queue.cleanup();
       removeElement(container);
     },
