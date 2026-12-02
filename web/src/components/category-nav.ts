@@ -349,8 +349,9 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
           e.preventDefault();
           // Find next visible node (skip collapsed subtrees)
           for (let i = currentIndex + 1; i < allNodes.length; i++) {
-            const next = allNodes[i];
-            const parent = next.parentElement?.closest('.category-node');
+            const nextNode = allNodes[i];
+            if (!nextNode) continue;
+            const parent = nextNode.parentElement?.closest('.category-node');
             if (!parent || !parent.classList.contains('category-node--collapsed')) {
               targetIndex = i;
               break;
@@ -397,9 +398,12 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
       }
 
       if (targetIndex >= 0 && targetIndex < allNodes.length) {
-        const nameSpan = allNodes[targetIndex].querySelector('.category-name');
-        if (nameSpan) {
-          (nameSpan as HTMLElement).focus();
+        const targetNode = allNodes[targetIndex];
+        if (targetNode) {
+          const nameSpan = targetNode.querySelector('.category-name');
+          if (nameSpan) {
+            (nameSpan as HTMLElement).focus();
+          }
         }
       }
     });
@@ -416,7 +420,7 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
         'data-category-id': node.id,
         tabindex: '0',
         role: 'treeitem',
-        'aria-expanded': node.children.length > 0 ? String(isExpanded) : undefined,
+        'aria-expanded': node.children.length > 0 ? String(isExpanded) : null,
       },
       children: [renderNodeContent(node)],
     });
