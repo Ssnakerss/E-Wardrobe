@@ -20,6 +20,8 @@ import { fetchCategories } from '../api/categories.js';
 import { buildItemPatch, validateItemForm } from '../domain/item.js';
 import { parsePrice } from '../domain/money.js';
 import { createToast } from '../components/toast.js';
+import { setDirtyFlag, clearDirtyFlag } from '../app/dirty-guard.js';
+import { createUnsavedDialog } from '../components/unsaved-dialog.js';
 
 interface FormField {
   name: keyof ItemFields;
@@ -91,6 +93,12 @@ export class ItemFormView implements View {
   private storageSuggestions: string[] = [];
   private storageDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   private _loadError: string | null = null;
+  private formChanged = false;
+
+  private markFormChanged(): void {
+    this.formChanged = true;
+    setDirtyFlag(true);
+  }
 
   async mount(container: HTMLElement): Promise<void> {
     this.container = container;
@@ -223,10 +231,22 @@ export class ItemFormView implements View {
           }),
           element({
             tag: 'a',
-            attrs: { href: '/items', className: 'btn' },
+            attrs: { href: '/items', className: 'btn', id: 'form-cancel' },
             children: ['Cancel'],
           }),
         ],
+      }),
+    );
+
+    // Track form changes for dirty guard
+    this.cleanup.push(
+      on(form, 'input', () => {
+        this.markFormChanged();
+      }),
+    );
+    this.cleanup.push(
+      on(form, 'change', () => {
+        this.markFormChanged();
       }),
     );
 
@@ -275,6 +295,8 @@ export class ItemFormView implements View {
           }
           const updated = await updateItem(this.item.id, patch);
           this.item = updated;
+          clearDirtyFlag();
+          this.formChanged = false;
           createToast({ type: 'success', message: 'Item updated' });
           navigate(`/items/${this.item.id}`);
         } else {
@@ -285,6 +307,8 @@ export class ItemFormView implements View {
             return;
           }
           const created = await createItem(input);
+          clearDirtyFlag();
+          this.formChanged = false;
           createToast({ type: 'success', message: 'Item created' });
           navigate(`/items/${created.id}`);
         }
@@ -335,6 +359,31 @@ export class ItemFormView implements View {
               // Non-critical
             }
           }, 300);
+        }),
+      );
+    }
+
+    // Cancel button handler with dirty check
+    const cancelBtn = container.querySelector<HTMLAnchorElement>('#form-cancel');
+    if (cancelBtn) {
+      this.cleanup.push(
+        on(cancelBtn, 'click', async (e: Event) => {
+          e.preventDefault();
+          if (this.formChanged) {
+            const confirmed = await createUnsavedDialog({
+              onConfirm: () => {
+                navigate('/items');
+              },
+              onCancel: () => {
+                // Stay on form
+              },
+            });
+            if (confirmed) {
+              navigate('/items');
+            }
+          } else {
+            navigate('/items');
+          }
         }),
       );
     }
