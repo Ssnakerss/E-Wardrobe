@@ -28,21 +28,53 @@ export function createItemTable(opts: ItemTableOptions): HTMLElement {
           element({
             tag: 'tr',
             children: [
-              element({ tag: 'th', attrs: { scope: 'col', 'aria-column': 'Name' }, children: ['Name'] }),
-              element({ tag: 'th', attrs: { scope: 'col', 'aria-column': 'Category' }, children: ['Category'] }),
-              element({ tag: 'th', attrs: { scope: 'col', 'aria-column': 'Brand' }, children: ['Brand'] }),
-              element({ tag: 'th', attrs: { scope: 'col', 'aria-column': 'Price' }, children: ['Price'] }),
-              element({ tag: 'th', attrs: { scope: 'col', 'aria-column': 'Status' }, children: ['Status'] }),
-              element({ tag: 'th', attrs: { scope: 'col', 'aria-column': 'Actions' }, children: ['Actions'] }),
+              element({
+                tag: 'th',
+                attrs: { scope: 'col', 'aria-column': 'Name' },
+                children: ['Name'],
+              }),
+              element({
+                tag: 'th',
+                attrs: { scope: 'col', 'aria-column': 'Category' },
+                children: ['Category'],
+              }),
+              element({
+                tag: 'th',
+                attrs: { scope: 'col', 'aria-column': 'Brand' },
+                children: ['Brand'],
+              }),
+              element({
+                tag: 'th',
+                attrs: { scope: 'col', 'aria-column': 'Price' },
+                children: ['Price'],
+              }),
+              element({
+                tag: 'th',
+                attrs: { scope: 'col', 'aria-column': 'Status' },
+                children: ['Status'],
+              }),
+              element({
+                tag: 'th',
+                attrs: { scope: 'col', 'aria-column': 'Actions' },
+                children: ['Actions'],
+              }),
             ],
           }),
         ],
       }),
       element({
         tag: 'tbody',
-        children: items.length > 0
-          ? items.map((item) => createTableRow(item, categories, onEdit, onDelete, onRowClick))
-          : [element({ tag: 'tr', children: [element({ tag: 'td', attrs: { colspan: '6' }, children: ['No items'] })] })],
+        children:
+          items.length > 0
+            ? items.map((item) => createTableRow(item, categories, onEdit, onDelete, onRowClick))
+            : [
+                element({
+                  tag: 'tr',
+                  children: [
+                    element({ tag: 'td', attrs: { colspan: '6' }, children: ['No items'] }),
+                  ],
+                }),
+              ],
       }),
     ],
   });

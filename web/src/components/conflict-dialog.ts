@@ -72,7 +72,8 @@ export function createConflictDialog(opts: ConflictDialogOptions): void {
     );
   } else {
     for (const [key, draftValue] of changedFields) {
-      const label = FIELD_LABELS[key] || key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+      const label =
+        FIELD_LABELS[key] || key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
       const originalValue = (opts.original as unknown as Record<string, unknown>)[key];
 
       const row = element({

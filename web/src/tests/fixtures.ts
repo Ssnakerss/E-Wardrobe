@@ -38,7 +38,17 @@ export function createCategory(overrides?: Partial<{ name: string; parent_id: st
 }
 
 /** Generate a test item. */
-export function createItem(overrides?: Partial<{ name: string; category_id: string; condition_rating: number; preference_rating: number; purchase_price: string; purchase_year: number; storage_location: string | null }>) {
+export function createItem(
+  overrides?: Partial<{
+    name: string;
+    category_id: string;
+    condition_rating: number;
+    preference_rating: number;
+    purchase_price: string;
+    purchase_year: number;
+    storage_location: string | null;
+  }>,
+) {
   return {
     name: overrides?.name ?? `Item ${randomString(8)}`,
     category_id: overrides?.category_id ?? uuid(),

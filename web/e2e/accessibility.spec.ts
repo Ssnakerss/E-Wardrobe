@@ -21,7 +21,7 @@ test.describe('accessibility', () => {
 
     test('enter key activates buttons', async ({ page }) => {
       const buttons = page.locator('button');
-      if (await buttons.count() > 0) {
+      if ((await buttons.count()) > 0) {
         await buttons.first().focus();
         await page.keyboard.press('Enter');
         // Button should still be focused (or navigation occurred)
@@ -57,7 +57,9 @@ test.describe('accessibility', () => {
       const count = await inputs.count();
       if (count > 0) {
         // Check that inputs have aria-label, aria-labelledby, or associated label
-        const hasLabel = page.locator('input:not([type="hidden"]):not([aria-label]):not([aria-labelledby]) + label, input:not([type="hidden"])[aria-label], input:not([type="hidden"])[aria-labelledby]');
+        const hasLabel = page.locator(
+          'input:not([type="hidden"]):not([aria-label]):not([aria-labelledby]) + label, input:not([type="hidden"])[aria-label], input:not([type="hidden"])[aria-labelledby]',
+        );
         // Some inputs may have labels, some may not (depends on implementation)
         expect(await hasLabel.count()).toBeGreaterThanOrEqual(0);
       }

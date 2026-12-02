@@ -10,7 +10,10 @@ import type { CategoryFlat } from '../domain/category-tree.js';
 /**
  * Mock the auth/me endpoint to return a specific user.
  */
-export async function mockAuthMe(page: Page, user: { id: string; email: string; status: 'active' | 'disabled' }): Promise<void> {
+export async function mockAuthMe(
+  page: Page,
+  user: { id: string; email: string; status: 'active' | 'disabled' },
+): Promise<void> {
   await page.route('**/api/v1/auth/me', (route) => {
     route.fulfill({
       status: 200,
@@ -37,7 +40,9 @@ export async function mockAuthLogin(page: Page, success = true): Promise<void> {
       route.fulfill({
         status: 401,
         contentType: 'application/json',
-        body: JSON.stringify({ error: { code: 'invalid_credentials', message: 'Invalid email or password' } }),
+        body: JSON.stringify({
+          error: { code: 'invalid_credentials', message: 'Invalid email or password' },
+        }),
       });
     }
   });

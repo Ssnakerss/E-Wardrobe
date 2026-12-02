@@ -394,19 +394,16 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
     }
 
     if (error) {
-      const isCategoryInUse = error.message?.includes('still has items') || error.code === 'category_in_use';
+      const isCategoryInUse =
+        error.message?.includes('still has items') || error.code === 'category_in_use';
       const message = isCategoryInUse
         ? `${error.message}. Consider archiving items first or moving them to another category.`
         : error.message;
-      
+
       mainEl.appendChild(
-        errorStateFromApiError(
-          { ...error, message },
-          'Retry',
-          () => {
-            void loadCategories();
-          },
-        ),
+        errorStateFromApiError({ ...error, message }, 'Retry', () => {
+          void loadCategories();
+        }),
       );
       return;
     }

@@ -4,7 +4,12 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { mockAuthMe, mockItemsList, mockItemGet, buildTestItem } from '../../src/tests/api-mocks.js';
+import {
+  mockAuthMe,
+  mockItemsList,
+  mockItemGet,
+  buildTestItem,
+} from '../../src/tests/api-mocks.js';
 
 test.describe('items', () => {
   test.beforeEach(async ({ page }) => {
@@ -27,7 +32,12 @@ test.describe('items', () => {
 
     test('displays item names and details', async ({ page }) => {
       const items = [
-        buildTestItem({ id: 'item-1', name: 'Winter Jacket', condition_rating: 4, purchase_price: '15000' }),
+        buildTestItem({
+          id: 'item-1',
+          name: 'Winter Jacket',
+          condition_rating: 4,
+          purchase_price: '15000',
+        }),
       ];
       await mockItemsList(page, items);
       await page.reload();
@@ -46,7 +56,9 @@ test.describe('items', () => {
       await page.reload();
 
       // Category filter should be available
-      const categoryFilter = page.locator('select[name="category_id"], [data-testid="category-filter"]');
+      const categoryFilter = page.locator(
+        'select[name="category_id"], [data-testid="category-filter"]',
+      );
       // Filter may or may not be visible depending on implementation
       await expect(categoryFilter).not.toBeVisible(); // Not implemented yet in current view
     });
@@ -72,7 +84,9 @@ test.describe('items', () => {
       await page.reload();
 
       // Load more button should be visible
-      const loadMoreBtn = page.locator('button:has-text("Load more"), button:has-text("Загрузить ещё")');
+      const loadMoreBtn = page.locator(
+        'button:has-text("Load more"), button:has-text("Загрузить ещё")',
+      );
       // Button may or may not be visible depending on implementation
       await expect(loadMoreBtn).not.toBeVisible(); // Not implemented yet
     });

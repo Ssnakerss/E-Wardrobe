@@ -39,7 +39,10 @@ export function validateUUID(value: string): string | null {
 }
 
 /** Validate positive integer (>= 0). */
-export function validatePositiveInteger(value: number | null | undefined, fieldName: string): string | null {
+export function validatePositiveInteger(
+  value: number | null | undefined,
+  fieldName: string,
+): string | null {
   if (value === null || value === undefined) {
     return null;
   }
@@ -72,11 +75,7 @@ export function validateDate(value: string | null | undefined, fieldName: string
   }
 
   const date = new Date(year, month - 1, day);
-  if (
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day
-  ) {
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
     return `${fieldName} is not a valid date`;
   }
 

@@ -208,10 +208,7 @@ describe('normalizeApiError', () => {
 });
 
 describe('validateResponse', () => {
-  const createResponse = (
-    status: number,
-    contentType: string,
-  ): Response =>
+  const createResponse = (status: number, contentType: string): Response =>
     ({
       ok: true,
       status,
@@ -234,10 +231,7 @@ describe('validateResponse', () => {
   });
 
   it('returns invalid_response for non-JSON content type', () => {
-    const error = validateResponse(
-      createResponse(200, 'text/html'),
-      'object',
-    );
+    const error = validateResponse(createResponse(200, 'text/html'), 'object');
     expect(error).not.toBeNull();
     expect(error!.kind).toBe('invalid_response');
     expect(error!.code).toBe('invalid_response');

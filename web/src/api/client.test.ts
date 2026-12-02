@@ -94,26 +94,41 @@ describe('HTTP method shortcuts', () => {
 
   it('apiGet sends GET method', async () => {
     await apiGet('/test');
-    expect(fetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ method: 'GET' }));
+    expect(fetch).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ method: 'GET' }),
+    );
   });
 
   it('apiPost sends POST method', async () => {
     await apiPost('/test', { data: 'value' });
-    expect(fetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ method: 'POST' }));
+    expect(fetch).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ method: 'POST' }),
+    );
   });
 
   it('apiPatch sends PATCH method', async () => {
     await apiPatch('/test', { data: 'value' });
-    expect(fetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ method: 'PATCH' }));
+    expect(fetch).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ method: 'PATCH' }),
+    );
   });
 
   it('apiPut sends PUT method', async () => {
     await apiPut('/test', { data: 'value' });
-    expect(fetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ method: 'PUT' }));
+    expect(fetch).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ method: 'PUT' }),
+    );
   });
 
   it('apiDelete sends DELETE method', async () => {
     await apiDelete('/test');
-    expect(fetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ method: 'DELETE' }));
+    expect(fetch).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ method: 'DELETE' }),
+    );
   });
 });

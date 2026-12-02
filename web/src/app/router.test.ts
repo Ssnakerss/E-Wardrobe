@@ -3,12 +3,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import {
-  addRoute,
-  navigate,
-  getCurrentParams,
-  getCurrentPath,
-} from '../app/router.js';
+import { addRoute, navigate, getCurrentParams, getCurrentPath } from '../app/router.js';
 
 describe('router', () => {
   beforeEach(() => {

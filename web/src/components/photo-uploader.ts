@@ -55,7 +55,11 @@ export function createPhotoUploader(opts: PhotoUploaderOptions): HTMLElement {
           }),
         ],
       }),
-      element({ tag: 'div', className: 'photo-uploader__queue', attrs: { 'aria-live': 'polite', role: 'status' } }),
+      element({
+        tag: 'div',
+        className: 'photo-uploader__queue',
+        attrs: { 'aria-live': 'polite', role: 'status' },
+      }),
     ],
   });
 

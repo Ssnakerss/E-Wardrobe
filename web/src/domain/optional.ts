@@ -16,7 +16,10 @@ export function mapOptional<T, R>(value: T | null | undefined, fn: (v: T) => R):
 }
 
 /** Filter a value by a predicate, returning null if false. */
-export function filterOptional<T>(value: T | null | undefined, predicate: (v: T) => boolean): T | null {
+export function filterOptional<T>(
+  value: T | null | undefined,
+  predicate: (v: T) => boolean,
+): T | null {
   if (isDefined(value) && predicate(value)) {
     return value;
   }

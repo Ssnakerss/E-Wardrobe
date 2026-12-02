@@ -21,11 +21,7 @@ export function formatCategoryPath(tree: CategoryNode[], categoryId: string): st
  * Recursively find the path from root to the target node.
  * Mutates currentPath in place.
  */
-function findPath(
-  nodes: CategoryNode[],
-  targetId: string,
-  currentPath: string[],
-): boolean {
+function findPath(nodes: CategoryNode[], targetId: string, currentPath: string[]): boolean {
   for (const node of nodes) {
     currentPath.push(node.name);
     if (node.id === targetId) {

@@ -4,7 +4,11 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { mockAuthMe, mockCategoriesList, mockItemPatchConflict } from '../../src/tests/api-mocks.js';
+import {
+  mockAuthMe,
+  mockCategoriesList,
+  mockItemPatchConflict,
+} from '../../src/tests/api-mocks.js';
 import type { CategoryFlat } from '../../src/domain/category-tree.js';
 
 test.describe('categories', () => {
