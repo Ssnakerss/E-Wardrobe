@@ -6,6 +6,7 @@ import { element, on } from '../dom/element.js';
 import type { View } from '../app/lifecycle.js';
 import { navigate } from '../app/router.js';
 import { fetchItems, type Item, type ItemsQueryParams } from '../api/items.js';
+import { fetchCategories } from '../api/categories.js';
 import { createItemCard } from '../components/item-card.js';
 import { createItemFilters } from '../components/item-filters.js';
 import { createLoadingState } from '../components/loading-state.js';
@@ -94,17 +95,11 @@ export class ItemsView implements View {
 
   private async loadCategories(): Promise<void> {
     try {
-      const resp = await fetch('/api/v1/categories', { credentials: 'same-origin' });
-      if (!resp.ok) return;
-      const data = await resp.json();
-      if (data && Array.isArray(data.categories)) {
-        this.categories = data.categories.map((c: { id: string; name: string }) => ({
-          id: c.id,
-          name: c.name,
-        }));
-      }
+      const cats = await fetchCategories();
+      this.categories = cats.map((c) => ({ id: c.id, name: c.name }));
     } catch {
-      // Categories not critical for display
+      // Non-critical — filters will just not have categories
+      this.categories = [];
     }
   }
 

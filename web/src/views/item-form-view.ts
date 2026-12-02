@@ -16,6 +16,7 @@ import {
   type Season,
   type ItemStatus,
 } from '../api/items.js';
+import { fetchCategories } from '../api/categories.js';
 import { buildItemPatch, validateItemForm } from '../domain/item.js';
 import { parsePrice } from '../domain/money.js';
 import { createToast } from '../components/toast.js';
@@ -126,17 +127,11 @@ export class ItemFormView implements View {
 
   private async loadCategories(): Promise<void> {
     try {
-      const resp = await fetch('/api/v1/categories', { credentials: 'same-origin' });
-      if (!resp.ok) return;
-      const data = await resp.json();
-      if (data && Array.isArray(data.categories)) {
-        this.categories = data.categories.map((c: { id: string; name: string }) => ({
-          id: c.id,
-          name: c.name,
-        }));
-      }
+      const cats = await fetchCategories();
+      this.categories = cats.map((c) => ({ id: c.id, name: c.name }));
     } catch {
-      // Non-critical
+      // Non-critical — category select will be empty
+      this.categories = [];
     }
   }
 
