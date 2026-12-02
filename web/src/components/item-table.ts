@@ -28,12 +28,12 @@ export function createItemTable(opts: ItemTableOptions): HTMLElement {
           element({
             tag: 'tr',
             children: [
-              element({ tag: 'th', attrs: { scope: 'col' }, children: ['Name'] }),
-              element({ tag: 'th', attrs: { scope: 'col' }, children: ['Category'] }),
-              element({ tag: 'th', attrs: { scope: 'col' }, children: ['Brand'] }),
-              element({ tag: 'th', attrs: { scope: 'col' }, children: ['Price'] }),
-              element({ tag: 'th', attrs: { scope: 'col' }, children: ['Status'] }),
-              element({ tag: 'th', attrs: { scope: 'col' }, children: ['Actions'] }),
+              element({ tag: 'th', attrs: { scope: 'col', 'aria-column': 'Name' }, children: ['Name'] }),
+              element({ tag: 'th', attrs: { scope: 'col', 'aria-column': 'Category' }, children: ['Category'] }),
+              element({ tag: 'th', attrs: { scope: 'col', 'aria-column': 'Brand' }, children: ['Brand'] }),
+              element({ tag: 'th', attrs: { scope: 'col', 'aria-column': 'Price' }, children: ['Price'] }),
+              element({ tag: 'th', attrs: { scope: 'col', 'aria-column': 'Status' }, children: ['Status'] }),
+              element({ tag: 'th', attrs: { scope: 'col', 'aria-column': 'Actions' }, children: ['Actions'] }),
             ],
           }),
         ],

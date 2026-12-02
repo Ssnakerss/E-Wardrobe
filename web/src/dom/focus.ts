@@ -68,3 +68,42 @@ export function restoreFocus(): void {
     previousFocus = null;
   }
 }
+
+/**
+ * Focus the first focusable element in a container.
+ */
+export function focusFirstFocusable(container: HTMLElement): void {
+  const focusableSelectors = [
+    'a[href]',
+    'button:not([disabled])',
+    'input:not([disabled])',
+    'select:not([disabled])',
+    'textarea:not([disabled])',
+    '[tabindex]:not([tabindex="-1"])',
+  ].join(', ');
+
+  const first = container.querySelector<HTMLElement>(focusableSelectors);
+  if (first) {
+    first.focus();
+  }
+}
+
+/**
+ * Focus the last focusable element in a container.
+ */
+export function focusLastFocusable(container: HTMLElement): void {
+  const focusableSelectors = [
+    'a[href]',
+    'button:not([disabled])',
+    'input:not([disabled])',
+    'select:not([disabled])',
+    'textarea:not([disabled])',
+    '[tabindex]:not([tabindex="-1"])',
+  ].join(', ');
+
+  const elements = Array.from(container.querySelectorAll<HTMLElement>(focusableSelectors));
+  const last = elements.at(-1);
+  if (last) {
+    last.focus();
+  }
+}
