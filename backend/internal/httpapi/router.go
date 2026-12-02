@@ -19,17 +19,18 @@ import (
 
 // RouterConfig holds dependencies for the HTTP router.
 type RouterConfig struct {
-	Pool         *database.Pool
-	Store        storage.PhotoStorage
-	TmpDir       string
-	Journal      *changejournal.Writer
-	CatSvc       *categories.Service
-	CatRepo      *categories.Repository
-	ItemSvc      *items.Service
-	PhotoSvc     *photos.Service
-	PhotoRepo    *photos.Repository
-	CookieSecure bool
-	SessionTTL   time.Duration
+	Pool           *database.Pool
+	Store          storage.PhotoStorage
+	TmpDir         string
+	Journal        *changejournal.Writer
+	CatSvc         *categories.Service
+	CatRepo        *categories.Repository
+	ItemSvc        *items.Service
+	PhotoSvc       *photos.Service
+	PhotoRepo      *photos.Repository
+	CookieSecure   bool
+	SessionTTL     time.Duration
+	TrustedProxies []string
 }
 
 // NewRouter creates and configures the HTTP router.

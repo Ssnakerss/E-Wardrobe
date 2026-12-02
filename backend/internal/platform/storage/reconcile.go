@@ -11,20 +11,19 @@ import (
 	"strings"
 
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database"
-	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database/sqlc"
 )
 
 // Reconciler scans the photo storage directory and removes files that have no
 // corresponding metadata record in the database.
 type Reconciler struct {
-	pool  *database.Pool
+	db    *database.Pool
 	store PhotoStorage
 }
 
 // NewReconciler creates a new reconciler.
-func NewReconciler(pool *database.Pool, store PhotoStorage) *Reconciler {
+func NewReconciler(db *database.Pool, store PhotoStorage) *Reconciler {
 	return &Reconciler{
-		pool:  pool,
+		db:    db,
 		store: store,
 	}
 }
@@ -53,9 +52,7 @@ func (r *Reconciler) Run(ctx context.Context, logger *slog.Logger) (scanned, rem
 
 // getAllObjectKeys returns all non-null object keys from the database.
 func (r *Reconciler) getAllObjectKeys(ctx context.Context) ([]string, error) {
-	q := sqlc.New(r.pool)
-
-	rows, err := q.QueryContext(ctx, `
+	rows, err := r.db.QueryContext(ctx, `
 		SELECT DISTINCT object_key FROM item_photos
 		WHERE object_key IS NOT NULL AND deleted_at IS NULL
 	`)

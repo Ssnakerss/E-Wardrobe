@@ -28,6 +28,16 @@ const (
 	defaultRecoveryTTL = time.Hour
 )
 
+var errUsage = errors.New("usage error")
+
+// operator holds the shared context for CLI commands: database access,
+// base URL for link generation, and the default invitation TTL.
+type operator struct {
+	q       sqlc.Querier
+	baseURL string
+	inviteTTL time.Duration
+}
+
 type createInvitationOptions struct {
 	email   string
 	expires time.Duration

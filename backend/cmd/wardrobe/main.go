@@ -5,13 +5,12 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"strings"
+	"os/signal"
+	"syscall"
 	"time"
 
-	"github.com/Ssnakerss/E-Wardrobe/internal/auth"
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database"
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database/sqlc"
-	"github.com/google/uuid"
 )
 
 func main() {
@@ -42,13 +41,36 @@ func printUsage() {
 	fmt.Println("Commands:")
 	fmt.Println("  invite create    Create a new invitation token")
 	fmt.Println("  invite revoke    Revoke an existing invitation")
+	fmt.Println("  invite list      List recent invitations")
 	fmt.Println("  recovery create  Create a recovery link for a user")
 	fmt.Println("  help             Show this help")
 }
 
+func buildOperator(ctx context.Context, databaseURL string) (*operator, error) {
+	pool, err := database.NewPool(ctx, databaseURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("connect to database: %w", err)
+	}
+
+	// Ensure clean shutdown
+	go func() {
+		sig := make(chan os.Signal, 1)
+		signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+		<-sig
+		pool.Close()
+		os.Exit(0)
+	}()
+
+	return &operator{
+		q:       sqlc.New(pool),
+		baseURL: os.Getenv("PUBLIC_BASE_URL"),
+		inviteTTL: 7 * 24 * time.Hour,
+	}, nil
+}
+
 func handleInvite(args []string) {
 	if len(args) < 1 {
-		fmt.Fprintf(os.Stderr, "invite requires a subcommand: create, revoke\n")
+		fmt.Fprintf(os.Stderr, "invite requires a subcommand: create, revoke, list\n")
 		os.Exit(1)
 	}
 
@@ -59,6 +81,8 @@ func handleInvite(args []string) {
 		handleInviteCreate(args[1:])
 	case "revoke":
 		handleInviteRevoke(args[1:])
+	case "list":
+		handleInviteList(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "unknown invite subcommand: %s\n", subcmd)
 		os.Exit(1)
@@ -77,25 +101,22 @@ func handleInviteCreate(args []string) {
 		os.Exit(1)
 	}
 
-	pool, err := database.NewPool(nil, *databaseURL, nil)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to connect to database: %v\n", err)
-		os.Exit(1)
-	}
-	defer pool.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
 
-	q := sqlc.New(pool)
-
-	invitation, err := auth.CreateInvitation(nil, q, email, *expires)
+	op, err := buildOperator(ctx, *databaseURL)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to create invitation: %v\n", err)
+		fmt.Fprintf(os.Stderr, "failed to connect: %v\n", err)
 		os.Exit(1)
 	}
 
-	fmt.Printf("Invitation created:\n")
-	fmt.Printf("  Token: %s\n", invitation.Token)
-	fmt.Printf("  Email: %v\n", invitation.Email)
-	fmt.Printf("  Expires: %s\n", invitation.ExpiresAt.Format(time.RFC3339))
+	if err := createInvitation(ctx, op, os.Stdout, createInvitationOptions{
+		email:   *email,
+		expires: *expires,
+	}); err != nil {
+		fmt.Fprintf(os.Stderr, "invite create: %v\n", err)
+		os.Exit(1)
+	}
 }
 
 func handleInviteRevoke(args []string) {
@@ -109,35 +130,45 @@ func handleInviteRevoke(args []string) {
 		os.Exit(1)
 	}
 
-	if *token == "" {
-		fmt.Fprintln(os.Stderr, "--token is required")
-		os.Exit(1)
-	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
 
-	pool, err := database.NewPool(nil, *databaseURL, nil)
+	op, err := buildOperator(ctx, *databaseURL)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to connect to database: %v\n", err)
+		fmt.Fprintf(os.Stderr, "failed to connect: %v\n", err)
 		os.Exit(1)
 	}
-	defer pool.Close()
 
-	q := sqlc.New(pool)
+	if err := revokeInvitation(ctx, op, os.Stdout, *token); err != nil {
+		fmt.Fprintf(os.Stderr, "invite revoke: %v\n", err)
+		os.Exit(1)
+	}
+}
 
-	// Validate to get the invitation ID
-	invitation, err := auth.ValidateInvitation(nil, q, *token)
+func handleInviteList(args []string) {
+	fs := flag.NewFlagSet("invite list", flag.ExitOnError)
+	limit := fs.Int64("limit", 50, "Maximum number of invitations to list")
+	databaseURL := fs.String("db", os.Getenv("DATABASE_URL"), "Database connection string")
+	fs.Parse(args)
+
+	if *databaseURL == "" {
+		fmt.Fprintln(os.Stderr, "DATABASE_URL environment variable is required")
+		os.Exit(1)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	op, err := buildOperator(ctx, *databaseURL)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to validate invitation: %v\n", err)
+		fmt.Fprintf(os.Stderr, "failed to connect: %v\n", err)
 		os.Exit(1)
 	}
 
-	err = auth.RevokeInvitation(nil, q, invitation.ID)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to revoke invitation: %v\n", err)
+	if err := listInvitations(ctx, op, os.Stdout, *limit); err != nil {
+		fmt.Fprintf(os.Stderr, "invite list: %v\n", err)
 		os.Exit(1)
 	}
-
-	fmt.Printf("Invocation revoked: %s\n", uuid.Nil.String())
-	fmt.Printf("  Token: %s\n", *token)
 }
 
 func handleRecovery(args []string) {
@@ -169,36 +200,17 @@ func handleRecoveryCreate(args []string) {
 		os.Exit(1)
 	}
 
-	if *email == "" {
-		fmt.Fprintln(os.Stderr, "--email is required")
-		os.Exit(1)
-	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
 
-	pool, err := database.NewPool(nil, *databaseURL, nil)
+	op, err := buildOperator(ctx, *databaseURL)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to connect to database: %v\n", err)
-		os.Exit(1)
-	}
-	defer pool.Close()
-
-	q := sqlc.New(pool)
-
-	// Look up user by email
-	user, err := q.GetUserByEmail(context.Background(), strings.TrimSpace(*email))
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "user not found: %s\n", *email)
+		fmt.Fprintf(os.Stderr, "failed to connect: %v\n", err)
 		os.Exit(1)
 	}
 
-	// Create recovery token
-	token, err := auth.CreateRecoveryToken(context.Background(), q, user.ID, *expires)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "failed to create recovery token: %v\n", err)
+	if err := createRecoveryLink(ctx, op, os.Stdout, *email, *expires); err != nil {
+		fmt.Fprintf(os.Stderr, "recovery create: %v\n", err)
 		os.Exit(1)
 	}
-
-	fmt.Println("Recovery token created:")
-	fmt.Printf("  Token: %s\n", token)
-	fmt.Printf("  User:  %s\n", user.Email)
-	fmt.Printf("  Expires: %s\n", time.Now().Add(*expires).Format(time.RFC3339))
 }

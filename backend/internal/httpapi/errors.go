@@ -78,6 +78,11 @@ func InternalError(message string) *AppError {
 	return NewAppError("internal_error", message, http.StatusInternalServerError)
 }
 
+// RateLimited returns a 429 too many requests error.
+func RateLimited(message string) *AppError {
+	return NewAppError("rate_limited", message, http.StatusTooManyRequests)
+}
+
 // CSRFExpired returns a 419 error for a missing or stale CSRF token. The web
 // client reacts to this status by fetching a fresh token and repeating the
 // request once, so it must stay distinct from 403.
