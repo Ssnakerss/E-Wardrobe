@@ -1,18 +1,18 @@
-.PHONY: build run migrate-up migrate-down test test-race sqlc-gen lint docker-up docker-down web-copy
+.PHONY: build run migrate-up migrate-down test sqlc-gen lint docker-up docker-down web-copy
 
 MODULE  := github.com/Ssnakerss/E-Wardrobe
 SERVER  := ./cmd/server
 CLI     := ./cmd/wardrobe
-MIGRATIONS := ../../migrations
 
 web-copy:
 	cd ../web && npm run build
-	rm -rf internal/webui/dist/*
-	cp -r ../web/dist/* internal/webui/dist/
+	@-rmdir /s /q internal\webui\dist 2>nul
+	@if not exist internal\webui\dist mkdir internal\webui\dist
+	xcopy /E /I /Y ..\web\dist\* internal\webui\dist\
 
 build: web-copy
-	go build -o bin/server $(SERVER)
-	go build -o bin/wardrobe $(CLI)
+	go build -o bin/server.exe $(SERVER)
+	go build -o bin/wardrobe.exe $(CLI)
 
 run:
 	go run $(SERVER)
@@ -28,9 +28,6 @@ migrate-create:
 
 test:
 	go test -race -count=1 ./...
-
-test-race:
-	go test -race -count=1 -run TestRace ./...
 
 sqlc-gen:
 	sqlc generate
