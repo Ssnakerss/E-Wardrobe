@@ -81,6 +81,16 @@ func NewCursor(item Item, fingerprint string) Cursor {
 
 // Fingerprint generates a deterministic hash of sort and filter parameters.
 // This is used to validate that the cursor was created with compatible params.
-func Fingerprint(sortBy, sortOrder, query, status, season string) string {
-	return fmt.Sprintf("%s:%s:%s:%s:%s", sortBy, sortOrder, query, status, season)
+func Fingerprint(sortBy, sortOrder string, query, status, season *string) string {
+	var q, s, sn string
+	if query != nil {
+		q = *query
+	}
+	if status != nil {
+		s = *status
+	}
+	if season != nil {
+		sn = *season
+	}
+	return fmt.Sprintf("%s:%s:%s:%s:%s", sortBy, sortOrder, q, s, sn)
 }

@@ -3,6 +3,7 @@ package items
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database"
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database/sqlc"
@@ -160,6 +161,13 @@ func (r *Repository) Unarchive(ctx context.Context, exec database.Executor, id, 
 func (r *Repository) List(ctx context.Context, exec database.Executor, opts ListOptions) ([]Item, error) {
 	q := sqlc.NewFromExecutor(exec)
 
+	var cursorUpdatedAt *time.Time
+	var cursorID *uuid.UUID
+	if opts.Cursor != nil {
+		cursorUpdatedAt = &opts.Cursor.UpdatedAt
+		cursorID = &opts.Cursor.ID
+	}
+
 	items, err := q.ListItems(ctx, sqlc.ListItemsParams{
 		UserID:          opts.UserID,
 		IncludeArchived: opts.Archived,
@@ -168,8 +176,9 @@ func (r *Repository) List(ctx context.Context, exec database.Executor, opts List
 		Status:          opts.Status,
 		Season:          opts.Season,
 		Condition:       opts.Condition,
+		CursorUpdatedAt: cursorUpdatedAt,
+		CursorID:        cursorID,
 		PageLimit:       opts.Limit,
-		PageOffset:      opts.Offset,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list items: %w", err)

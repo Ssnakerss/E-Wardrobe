@@ -42,6 +42,9 @@ type Config struct {
 
 	// Trusted proxies for rate limiting and CORS.
 	TrustedProxies []string
+
+	// Photo reconciliation interval (0 disables).
+	ReconcileInterval time.Duration
 }
 
 // Load reads configuration from environment variables.
@@ -61,6 +64,7 @@ func Load() (*Config, error) {
 		MaxUploadBytes:     parseInt64("MAX_UPLOAD_BYTES", 12*1024*1024),
 		LogLevel:           getEnv("LOG_LEVEL", "info"),
 		TrustedProxies:     parseStringSlice("TRUSTED_PROXIES", nil),
+		ReconcileInterval:  parseDuration("PHOTO_RECONCILE_INTERVAL", 6*time.Hour),
 	}
 
 	if c.DatabaseURL == "" {

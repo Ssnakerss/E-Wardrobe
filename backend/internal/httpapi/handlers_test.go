@@ -14,6 +14,8 @@ import (
 
 	"github.com/Ssnakerss/E-Wardrobe/internal/auth"
 	"github.com/Ssnakerss/E-Wardrobe/internal/categories"
+	"github.com/Ssnakerss/E-Wardrobe/internal/items"
+	"github.com/Ssnakerss/E-Wardrobe/internal/photos"
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database/sqlc"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -406,9 +408,22 @@ func TestWriteErrorMapsAppErrorAndUnknown(t *testing.T) {
 
 func TestNewRouterRegistersExpectedRoutes(t *testing.T) {
 	// Building the router also proves no path is registered twice: chi panics on
-	// redundant routes. Dependencies stay nil because registration alone is what
-	// this test checks.
-	routes, ok := NewRouter(RouterConfig{}).(chi.Routes)
+	// redundant routes. Dependencies are minimal stubs because registration alone
+	// is what this test checks.
+	catRepo := categories.NewRepository(nil)
+	catSvc := categories.NewService(catRepo, nil)
+	itemRepo := &items.Repository{}
+	itemSvc := items.NewService(itemRepo, catRepo, nil)
+	photoRepo := &photos.Repository{}
+	photoSvc := photos.NewService(photoRepo, nil, nil, "")
+
+	routes, ok := NewRouter(RouterConfig{
+		CatSvc:   catSvc,
+		CatRepo:  catRepo,
+		ItemSvc:  itemSvc,
+		PhotoSvc: photoSvc,
+		PhotoRepo: photoRepo,
+	}).(chi.Routes)
 	if !ok {
 		t.Fatal("NewRouter must return a chi.Routes value")
 	}

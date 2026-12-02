@@ -233,24 +233,28 @@ WHERE user_id = $1
   AND ($5::text IS NULL OR status = $5)
   AND ($6::text IS NULL OR season = $6)
   AND ($7::smallint IS NULL OR condition_rating = $7)
+  AND ($8 IS NULL OR $9 IS NULL OR (updated_at, id) < ($8, $9))
 ORDER BY updated_at DESC, id DESC
-LIMIT $9::integer OFFSET $8::integer
+LIMIT $10::integer
 `
 
 type ListItemsParams struct {
-	UserID          uuid.UUID
-	IncludeArchived bool
-	CategoryID      *uuid.UUID
-	Query           *string
-	Status          *string
-	Season          *string
-	Condition       *int16
-	PageOffset      int32
-	PageLimit       int32
+	UserID           uuid.UUID
+	IncludeArchived  bool
+	CategoryID       *uuid.UUID
+	Query            *string
+	Status           *string
+	Season           *string
+	Condition        *int16
+	CursorUpdatedAt  *time.Time
+	CursorID         *uuid.UUID
+	PageLimit        int32
 }
 
 // Every filter except the user and the archive switch is optional and reaches the
 // database as SQL NULL; sqlc.narg is what keeps those parameters nullable.
+// Cursor pagination: when CursorUpdatedAt and CursorID are both non-null,
+// the query uses (updated_at, id) < (cursor_updated_at, cursor_id) for DESC ordering.
 func (q *Queries) ListItems(ctx context.Context, arg ListItemsParams) ([]Item, error) {
 	rows, err := q.db.Query(ctx, listItems,
 		arg.UserID,
@@ -260,7 +264,8 @@ func (q *Queries) ListItems(ctx context.Context, arg ListItemsParams) ([]Item, e
 		arg.Status,
 		arg.Season,
 		arg.Condition,
-		arg.PageOffset,
+		arg.CursorUpdatedAt,
+		arg.CursorID,
 		arg.PageLimit,
 	)
 	if err != nil {

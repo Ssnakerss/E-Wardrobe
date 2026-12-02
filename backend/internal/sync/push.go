@@ -166,6 +166,10 @@ func (s *Service) processOneMutation(ctx context.Context, userID uuid.UUID, muta
 		if err != nil {
 			result.Status = s.mapDomainError(err)
 			result.Error = err.Error()
+			// On conflict, fetch the current entity state so the client can resolve it.
+			if result.Status == StatusConflict {
+				s.fetchConflictSnapshot(ctx, userID, mutation.Entity, mutation.EntityID.String(), &result)
+			}
 			return nil // not a transaction error
 		}
 
@@ -223,6 +227,30 @@ func toSyncOperation(op string) string {
 		return "delete"
 	default:
 		return "upsert"
+	}
+}
+
+// fetchConflictSnapshot retrieves the current entity snapshot when a conflict occurs.
+// The result is stored in result.Current so the client receives the authoritative state.
+func (s *Service) fetchConflictSnapshot(ctx context.Context, userID uuid.UUID, entity, entityIDStr string, result *MutationResult) {
+	if s.snapshotter == nil {
+		return
+	}
+	entityID, err := uuid.Parse(entityIDStr)
+	if err != nil {
+		return
+	}
+	var snapshot map[string]any
+	switch entity {
+	case "category":
+		snapshot, err = s.snapshotter.SnapshotCategory(entityID, userID)
+	case "item":
+		snapshot, err = s.snapshotter.SnapshotItem(entityID, userID)
+	case "photo":
+		snapshot, err = s.snapshotter.SnapshotPhoto(entityID, userID)
+	}
+	if err == nil && snapshot != nil {
+		result.Current = snapshot
 	}
 }
 

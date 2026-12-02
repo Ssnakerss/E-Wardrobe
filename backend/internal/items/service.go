@@ -36,6 +36,11 @@ func NewService(repo *Repository, catRepo *categories.Repository, journal *chang
 	return &Service{repo: repo, catRepo: catRepo, journal: journal}
 }
 
+// Repo returns the underlying repository for snapshot access.
+func (s *Service) Repo() *Repository {
+	return s.repo
+}
+
 // Create validates and creates a new item.
 func (s *Service) Create(ctx context.Context, exec database.Executor, userID uuid.UUID, input ItemInput) (Item, error) {
 	if _, err := s.catRepo.GetByID(ctx, exec, input.CategoryID, userID); err != nil {

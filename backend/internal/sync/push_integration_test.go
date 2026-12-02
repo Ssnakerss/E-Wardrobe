@@ -187,7 +187,8 @@ func (db *integrationDB) wireServices(t *testing.T) *Service {
 	itemSvc := items.NewService(itemRepo, catRepo, journal)
 	photoSvc := photos.NewService(photoRepo, store, journal, dir)
 
-	return NewService(db.pool, NewRepository(db.pool), catSvc, itemSvc, photoSvc)
+	snapshotter := NewPullSnapshotter(catRepo, itemSvc.Repo(), photoRepo)
+	return NewService(db.pool, NewRepository(db.pool), catSvc, itemSvc, photoSvc, snapshotter)
 }
 
 // pushMutations sends a batch as one client push would.

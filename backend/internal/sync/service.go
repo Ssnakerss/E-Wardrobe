@@ -16,11 +16,12 @@ import (
 
 // Service handles sync orchestration.
 type Service struct {
-	pool     *database.Pool
-	repo     *Repository
-	catSvc   *categories.Service
-	itemSvc  *items.Service
-	photoSvc *photos.Service
+	pool      *database.Pool
+	repo      *Repository
+	catSvc    *categories.Service
+	itemSvc   *items.Service
+	photoSvc  *photos.Service
+	snapshotter *pullSnapshotter
 }
 
 // NewService creates a new sync service.
@@ -34,13 +35,15 @@ func NewService(
 	catSvc *categories.Service,
 	itemSvc *items.Service,
 	photoSvc *photos.Service,
+	snapshotter *pullSnapshotter,
 ) *Service {
 	return &Service{
-		pool:     pool,
-		repo:     repo,
-		catSvc:   catSvc,
-		itemSvc:  itemSvc,
-		photoSvc: photoSvc,
+		pool:        pool,
+		repo:        repo,
+		catSvc:      catSvc,
+		itemSvc:     itemSvc,
+		photoSvc:    photoSvc,
+		snapshotter: snapshotter,
 	}
 }
 

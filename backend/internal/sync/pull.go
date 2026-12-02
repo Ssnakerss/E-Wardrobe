@@ -17,6 +17,7 @@ type PullSnapshotter struct {
 	catRepo   *categories.Repository
 	itemRepo  *items.Repository
 	photoRepo *photos.Repository
+	pool      *database.Pool
 }
 
 // NewPullSnapshotter creates a new snapshotter.
@@ -27,6 +28,9 @@ func NewPullSnapshotter(catRepo *categories.Repository, itemRepo *items.Reposito
 		photoRepo: photoRepo,
 	}
 }
+
+// pullSnapshotter is an alias for the Snapshotter interface used in push.
+type pullSnapshotter = PullSnapshotter
 
 // GetChangeSnapshots retrieves full snapshots for the given changes.
 // For deleted entities, returns tombstone payloads.
@@ -72,6 +76,9 @@ func (s *PullSnapshotter) getSnapshot(ctx context.Context, exec database.Executo
 
 // snapshotCategory creates a full category snapshot.
 func (s *PullSnapshotter) snapshotCategory(ctx context.Context, exec database.Executor, userID, id uuid.UUID) (map[string]any, error) {
+	if exec == nil {
+		exec = s.pool
+	}
 	q := sqlc.NewFromExecutor(exec)
 
 	cat, err := q.GetCategory(ctx, sqlc.GetCategoryParams{
@@ -102,6 +109,9 @@ func putOptional[T any](payload map[string]any, key string, value *T) {
 
 // snapshotItem creates a full item snapshot.
 func (s *PullSnapshotter) snapshotItem(ctx context.Context, exec database.Executor, userID, id uuid.UUID) (map[string]any, error) {
+	if exec == nil {
+		exec = s.pool
+	}
 	q := sqlc.NewFromExecutor(exec)
 
 	item, err := q.GetItem(ctx, sqlc.GetItemParams{
@@ -135,6 +145,9 @@ func (s *PullSnapshotter) snapshotItem(ctx context.Context, exec database.Execut
 
 // snapshotPhoto creates a full photo snapshot.
 func (s *PullSnapshotter) snapshotPhoto(ctx context.Context, exec database.Executor, userID, id uuid.UUID) (map[string]any, error) {
+	if exec == nil {
+		exec = s.pool
+	}
 	q := sqlc.NewFromExecutor(exec)
 
 	photo, err := q.GetPhoto(ctx, sqlc.GetPhotoParams{
@@ -160,4 +173,22 @@ func (s *PullSnapshotter) snapshotPhoto(ctx context.Context, exec database.Execu
 	putOptional(payload, "content_hash", photo.ContentHash)
 
 	return payload, nil
+}
+
+// SnapshotCategory implements Snapshotter for categories.
+func (s *PullSnapshotter) SnapshotCategory(id, userID uuid.UUID) (map[string]any, error) {
+	ctx := context.Background()
+	return s.snapshotCategory(ctx, s.pool, userID, id)
+}
+
+// SnapshotItem implements Snapshotter for items.
+func (s *PullSnapshotter) SnapshotItem(id, userID uuid.UUID) (map[string]any, error) {
+	ctx := context.Background()
+	return s.snapshotItem(ctx, s.pool, userID, id)
+}
+
+// SnapshotPhoto implements Snapshotter for photos.
+func (s *PullSnapshotter) SnapshotPhoto(id, userID uuid.UUID) (map[string]any, error) {
+	ctx := context.Background()
+	return s.snapshotPhoto(ctx, s.pool, userID, id)
 }

@@ -24,7 +24,7 @@ import (
 // the documented last resort.
 
 func TestMapDomainError(t *testing.T) {
-	svc := NewService(nil, nil, nil, nil, nil)
+	svc := NewService(nil, nil, nil, nil, nil, nil)
 
 	tests := []struct {
 		name string
@@ -157,7 +157,7 @@ func TestStatusFromHTTPStatus(t *testing.T) {
 // transaction is opened: an entity or a verb the server does not know is answered
 // without touching the database, so the pool is deliberately nil here.
 func TestProcessOneMutationRejectsUnknownTypes(t *testing.T) {
-	svc := NewService(nil, nil, nil, nil, nil)
+	svc := NewService(nil, nil, nil, nil, nil, nil)
 	entityID := uuid.New()
 
 	unknownEntity := svc.processOneMutation(context.Background(), uuid.New(), Mutation{
@@ -195,7 +195,7 @@ func TestProcessOneMutationRejectsUnknownTypes(t *testing.T) {
 // oversized batch is refused instead of being truncated, because a silently dropped
 // mutation would leave the client's outbox with a hole in it.
 func TestProcessPushBatchLimitsAreLocal(t *testing.T) {
-	svc := NewService(nil, nil, nil, nil, nil)
+	svc := NewService(nil, nil, nil, nil, nil, nil)
 	userID := uuid.New()
 
 	empty, err := svc.processPush(context.Background(), userID, PushRequest{})

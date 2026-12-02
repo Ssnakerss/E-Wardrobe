@@ -51,7 +51,8 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	// Create sync service. No journal writer is passed: the domain services are the
 	// only writers of sync_changes, so a push cannot journal a change twice.
 	syncRepo := sync.NewRepository(cfg.Pool)
-	syncSvc := sync.NewService(cfg.Pool, syncRepo, cfg.CatSvc, cfg.ItemSvc, cfg.PhotoSvc)
+	snapshotter := sync.NewPullSnapshotter(cfg.CatRepo, cfg.ItemSvc.Repo(), cfg.PhotoRepo)
+	syncSvc := sync.NewService(cfg.Pool, syncRepo, cfg.CatSvc, cfg.ItemSvc, cfg.PhotoSvc, snapshotter)
 
 	// Protected endpoints (require auth)
 	r.Group(func(r chi.Router) {

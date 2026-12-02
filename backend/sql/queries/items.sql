@@ -66,6 +66,9 @@ RETURNING *;
 -- name: ListItems :many
 -- Every filter except the user and the archive switch is optional and reaches the
 -- database as SQL NULL; sqlc.narg is what keeps those parameters nullable.
+-- Cursor pagination: when cursor_updated_at and cursor_id are both non-null,
+-- the query uses (updated_at, id) < (cursor_updated_at, cursor_id) for DESC
+-- ordering, replacing OFFSET-based pagination.
 SELECT * FROM items
 WHERE user_id = sqlc.arg(user_id)
   AND deleted_at IS NULL
@@ -78,8 +81,11 @@ WHERE user_id = sqlc.arg(user_id)
   AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status))
   AND (sqlc.narg(season)::text IS NULL OR season = sqlc.narg(season))
   AND (sqlc.narg(condition)::smallint IS NULL OR condition_rating = sqlc.narg(condition))
+  AND (sqlc.narg(cursor_updated_at)::timestamptz IS NULL
+       OR sqlc.narg(cursor_id)::uuid IS NULL
+       OR (updated_at, id) < (sqlc.narg(cursor_updated_at), sqlc.narg(cursor_id)))
 ORDER BY updated_at DESC, id DESC
-LIMIT sqlc.arg(page_limit)::integer OFFSET sqlc.arg(page_offset)::integer;
+LIMIT sqlc.arg(page_limit)::integer;
 
 -- name: CountItems :one
 -- Same optional filters as ListItems, without the ones that only reorder or

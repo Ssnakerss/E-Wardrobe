@@ -11,6 +11,7 @@ import (
 
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database"
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database/sqlc"
+	"github.com/Ssnakerss/E-Wardrobe/internal/platform/storage"
 )
 
 func main() {
@@ -26,6 +27,8 @@ func main() {
 		handleInvite(os.Args[2:])
 	case "recovery":
 		handleRecovery(os.Args[2:])
+	case "reconcile":
+		handleReconcile(os.Args[2:])
 	case "help", "--help", "-h":
 		printUsage()
 	default:
@@ -43,6 +46,7 @@ func printUsage() {
 	fmt.Println("  invite revoke    Revoke an existing invitation")
 	fmt.Println("  invite list      List recent invitations")
 	fmt.Println("  recovery create  Create a recovery link for a user")
+	fmt.Println("  reconcile        Run photo storage reconciliation")
 	fmt.Println("  help             Show this help")
 }
 
@@ -66,6 +70,41 @@ func buildOperator(ctx context.Context, databaseURL string) (*operator, error) {
 		baseURL: os.Getenv("PUBLIC_BASE_URL"),
 		inviteTTL: 7 * 24 * time.Hour,
 	}, nil
+}
+
+func handleReconcile(args []string) {
+	fs := flag.NewFlagSet("reconcile", flag.ExitOnError)
+	databaseURL := fs.String("db", os.Getenv("DATABASE_URL"), "Database connection string")
+	storageDir := fs.String("storage", "./photos", "Photo storage directory")
+	fs.Parse(args)
+
+	if *databaseURL == "" {
+		fmt.Fprintln(os.Stderr, "DATABASE_URL environment variable is required")
+		os.Exit(1)
+	}
+
+	pool, err := database.NewPool(context.Background(), *databaseURL, nil)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to connect to database: %v\n", err)
+		os.Exit(1)
+	}
+	defer pool.Close()
+
+	store, err := storage.NewLocalPhotoStorage(*storageDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to create storage: %v\n", err)
+		os.Exit(1)
+	}
+
+	reconciler := storage.NewReconciler(pool, store)
+	scanned, removed, errs := reconciler.Run(context.Background(), nil)
+	fmt.Printf("Reconciliation: scanned=%d, removed=%d, errors=%d\n", scanned, removed, len(errs))
+	if len(errs) > 0 {
+		for _, e := range errs {
+			fmt.Fprintf(os.Stderr, "  error: %v\n", e)
+		}
+		os.Exit(1)
+	}
 }
 
 func handleInvite(args []string) {

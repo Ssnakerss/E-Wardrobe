@@ -179,6 +179,12 @@ func main() {
 		}
 	}()
 
+	// Start photo reconciliation background task.
+	if cfg.ReconcileInterval > 0 {
+		reconciler := storage.NewReconciler(pool, store)
+		go reconcileLoop(ctx, reconciler, logger.Logger, cfg.ReconcileInterval)
+	}
+
 	<-ctx.Done()
 
 	logger.Info("shutting down...")
@@ -192,4 +198,26 @@ func main() {
 	}
 
 	logger.Info("server stopped")
+}
+
+// reconcileLoop runs the photo storage reconciler on a fixed interval.
+// It stops when the context is cancelled.
+func reconcileLoop(ctx context.Context, reconciler *storage.Reconciler, logger *slog.Logger, interval time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			logger.Info("reconciliation stopped")
+			return
+		case <-ticker.C:
+			scanned, removed, errs := reconciler.Run(context.Background(), logger)
+			if len(errs) > 0 {
+				logger.Warn("reconciliation completed with errors", "scanned", scanned, "removed", removed, "errors", len(errs))
+			} else {
+				logger.Info("reconciliation completed", "scanned", scanned, "removed", removed)
+			}
+		}
+	}
 }
