@@ -14,6 +14,7 @@ import { createLoadingState } from '../components/loading-state.js';
 import { createEmptyState } from '../components/empty-state.js';
 import { createErrorState } from '../components/error-state.js';
 import { createConfirmDialog } from '../components/confirm-dialog.js';
+import { createPagination } from '../components/pagination.js';
 import { serializeQueryParams, deserializeQueryParams } from '../domain/item.js';
 import { normalizeApiError } from '../api/errors.js';
 
@@ -272,25 +273,14 @@ export class ItemsView implements View {
     container.appendChild(mainContent);
 
     if (this.nextCursor) {
-      const pagination = element({
-        tag: 'div',
-        className: 'pagination',
-        children: [
-          element({
-            tag: 'button',
-            attrs: { type: 'button', className: 'btn btn--sm', 'data-action': 'load-more' },
-            children: ['Load more'],
-          }),
-        ],
-      });
-
-      pagination.addEventListener('click', (e: Event) => {
-        if ((e.target as HTMLElement).getAttribute('data-action') === 'load-more') {
+      const pagination = createPagination({
+        hasMore: true,
+        isLoading: this.isLoading,
+        onLoadMore: () => {
           this.queryParams.cursor = this.nextCursor || undefined;
           void this.loadItems();
-        }
+        },
       });
-
       container.appendChild(pagination);
     }
 
