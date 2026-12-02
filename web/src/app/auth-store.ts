@@ -78,6 +78,12 @@ export function handleUnauthorized(): void {
   clearAuth();
 }
 
+/** Reset store to initial loading state (for testing). */
+export function _resetForTesting(): void {
+  setState({ status: 'loading' });
+  listeners.clear();
+}
+
 export function isAuthenticated(): boolean {
   return state.status === 'authenticated';
 }

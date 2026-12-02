@@ -16,8 +16,8 @@ export function createUnsavedDialog(opts: UnsavedDialogOptions): Promise<boolean
 
     const overlay = element({
       tag: 'div',
+      className: 'dialog-overlay',
       attrs: {
-        className: 'dialog-overlay',
         'aria-modal': 'true',
         role: 'dialog',
         'aria-label': 'Unsaved changes',
@@ -44,12 +44,14 @@ export function createUnsavedDialog(opts: UnsavedDialogOptions): Promise<boolean
           children: [
             element({
               tag: 'button',
-              attrs: { type: 'button', className: 'btn', 'data-action': 'cancel' },
+              className: 'btn',
+              attrs: { type: 'button', 'data-action': 'cancel' },
               children: ['Cancel'],
             }),
             element({
               tag: 'button',
-              attrs: { type: 'button', className: 'btn btn--danger', 'data-action': 'confirm' },
+              className: 'btn btn--danger',
+              attrs: { type: 'button', 'data-action': 'confirm' },
               children: ['Leave'],
             }),
           ],
