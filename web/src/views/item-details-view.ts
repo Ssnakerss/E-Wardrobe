@@ -10,16 +10,16 @@ import { createConfirmDialog } from '../components/confirm-dialog.js';
 import { createConflictDialog } from '../components/conflict-dialog.js';
 import { formatPrice } from '../domain/money.js';
 import { createToast } from '../components/toast.js';
-import { createPhotoUploader } from '../components/photo-uploader.js';
-import { createPhotoGallery } from '../components/photo-gallery.js';
+import { createPhotoUploader, type PhotoUploaderComponent } from '../components/photo-uploader.js';
+import { createPhotoGallery, type PhotoGalleryComponent } from '../components/photo-gallery.js';
 
 export class ItemDetailsView implements View {
   private container: HTMLElement | null = null;
   private cleanup: (() => void)[] = [];
   private abortController: AbortController | null = null;
   private item: Item | null = null;
-  private photoUploader: HTMLElement | null = null;
-  private photoGallery: HTMLElement | null = null;
+  private photoUploader: PhotoUploaderComponent | null = null;
+  private photoGallery: PhotoGalleryComponent | null = null;
 
   async mount(container: HTMLElement): Promise<void> {
     this.container = container;
@@ -36,11 +36,11 @@ export class ItemDetailsView implements View {
       this.abortController.abort();
     }
     if (this.photoUploader) {
-      (this.photoUploader as unknown as { destroy?: () => void }).destroy?.();
+      this.photoUploader.destroy();
       this.photoUploader = null;
     }
     if (this.photoGallery) {
-      (this.photoGallery as unknown as { destroy?: () => void }).destroy?.();
+      this.photoGallery.destroy();
       this.photoGallery = null;
     }
     this.container = null;
@@ -280,9 +280,9 @@ export class ItemDetailsView implements View {
       onReorder: (version, photos) => {
         this.item = this.item ? { ...this.item, version, photos } : null;
       },
-    }) as HTMLElement;
+    });
 
-    photoSection.appendChild(this.photoGallery);
+    photoSection.appendChild(this.photoGallery.getContainer());
 
     // Create photo uploader
     this.photoUploader = createPhotoUploader({
@@ -293,9 +293,9 @@ export class ItemDetailsView implements View {
       onUploadError: (message) => {
         createToast({ type: 'error', message });
       },
-    }) as HTMLElement;
+    });
 
-    photoSection.appendChild(this.photoUploader);
+    photoSection.appendChild(this.photoUploader.getContainer());
 
     // Event handlers
     const editBtn = container.querySelector('[data-action="edit"]');

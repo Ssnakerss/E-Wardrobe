@@ -9,13 +9,19 @@ import { createToast } from './toast.js';
 
 export type PhotoUploaderStatus = 'idle' | 'uploading' | 'ready' | 'failed';
 
+export interface PhotoUploaderComponent {
+  destroy: () => void;
+  getContainer: () => HTMLElement;
+  renderQueue: () => void;
+}
+
 interface PhotoUploaderOptions {
   itemId: string;
   onUploadComplete: (photos: Photo[]) => void;
   onUploadError: (message: string) => void;
 }
 
-export function createPhotoUploader(opts: PhotoUploaderOptions): HTMLElement {
+export function createPhotoUploader(opts: PhotoUploaderOptions): PhotoUploaderComponent {
   const { itemId, onUploadComplete, onUploadError } = opts;
   const queue = new PhotoUploadQueue({ maxConcurrency: 3 });
   const cleanupFns: (() => void)[] = [];
@@ -266,5 +272,5 @@ export function createPhotoUploader(opts: PhotoUploaderOptions): HTMLElement {
     },
     getContainer: () => container,
     renderQueue,
-  } as unknown as HTMLElement;
+  };
 }

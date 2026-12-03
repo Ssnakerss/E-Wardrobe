@@ -7,6 +7,12 @@ import { trapFocus, saveFocus, restoreFocus } from '../dom/focus.js';
 import { deletePhoto, reorderPhotos, type Photo } from '../api/items.js';
 import { createToast } from './toast.js';
 
+export interface PhotoGalleryComponent {
+  destroy: () => void;
+  getContainer: () => HTMLElement;
+  setPhotos: (photos: Photo[]) => void;
+}
+
 interface PhotoGalleryOptions {
   photos: Photo[];
   itemId: string;
@@ -15,7 +21,7 @@ interface PhotoGalleryOptions {
   onReorder: (version: number, photos: Photo[]) => void;
 }
 
-export function createPhotoGallery(opts: PhotoGalleryOptions): HTMLElement {
+export function createPhotoGallery(opts: PhotoGalleryOptions): PhotoGalleryComponent {
   const { photos, itemId, baseVersion, onDelete, onReorder } = opts;
   const cleanupFns: (() => void)[] = [];
   let currentVersion = baseVersion;
@@ -427,5 +433,5 @@ export function createPhotoGallery(opts: PhotoGalleryOptions): HTMLElement {
     },
     getContainer: () => container,
     setPhotos,
-  } as unknown as HTMLElement;
+  };
 }
