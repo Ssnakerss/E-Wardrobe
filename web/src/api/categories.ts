@@ -51,7 +51,10 @@ export async function updateCategory(
 }
 
 /**
- * Delete a category with version-based optimistic locking.
+ * Soft-delete (archive) a category with version-based optimistic locking.
+ * Backend: DELETE /categories/{id}?base_version=N
+ * Both deleteCategory and archiveCategory map to the same endpoint —
+ * the backend only supports soft-delete, not hard-delete.
  */
 export async function deleteCategory(id: string, baseVersion: number): Promise<void> {
   const url = new URL(`/api/v1/categories/${id}`, config.apiBase);
@@ -61,7 +64,8 @@ export async function deleteCategory(id: string, baseVersion: number): Promise<v
 
 /**
  * Archive a category (soft delete via DELETE with base_version query param).
- * Matches backend: DELETE /categories/{id}?base_version=N
+ * @deprecated Use deleteCategory — both functions call the same backend endpoint.
+ * Backend: DELETE /categories/{id}?base_version=N
  */
 export async function archiveCategory(id: string, baseVersion: number): Promise<void> {
   const url = new URL(`/api/v1/categories/${id}`, config.apiBase);

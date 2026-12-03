@@ -8,11 +8,10 @@ import { login } from '../api/auth.js';
 import { setAuthenticated } from '../app/auth-store.js';
 import { createToast } from '../components/toast.js';
 
-let isLoading = false;
-
 export class LoginView {
   private container: HTMLElement | null = null;
   private cleanup: (() => void)[] = [];
+  private isLoading = false;
 
   async mount(container: HTMLElement): Promise<void> {
     this.container = container;
@@ -34,7 +33,6 @@ export class LoginView {
     }
     this.cleanup = [];
     this.container = null;
-    isLoading = false;
   }
 
   private render(): void {
@@ -152,7 +150,7 @@ export class LoginView {
     // Form submission handler
     const submitHandler = async (e: Event) => {
       e.preventDefault();
-      if (isLoading) return;
+      if (this.isLoading) return;
 
       const formEl = container.querySelector<HTMLFormElement>('#login-form');
       if (!formEl) return;
@@ -173,7 +171,7 @@ export class LoginView {
       const email = emailInput.value.trim().toLowerCase();
       const password = passwordInput.value;
 
-      isLoading = true;
+      this.isLoading = true;
       errorContainer.innerHTML = '';
 
       // Show loading
@@ -215,7 +213,7 @@ export class LoginView {
           errorContainer.textContent = 'Network error. Please check your connection.';
         }
       } finally {
-        isLoading = false;
+        this.isLoading = false;
         if (submitBtn) {
           submitBtn.disabled = false;
           submitBtn.textContent = originalText ?? 'Login';

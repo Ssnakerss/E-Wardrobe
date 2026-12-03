@@ -3,6 +3,7 @@
  */
 
 import type { CategoryNode } from './category-tree.js';
+import { isDefined } from './optional.js';
 
 /**
  * Build a human-readable category path from the tree.
@@ -50,11 +51,4 @@ export function formatRating(rating: number | null | undefined): string {
   if (!isDefined(rating)) return '—';
   if (rating < 1 || rating > 5) return String(rating);
   return `${rating}/5`;
-}
-
-/**
- * Check if a value is defined (not null or undefined).
- */
-function isDefined<T>(value: T | null | undefined): value is T {
-  return value !== null && value !== undefined;
 }

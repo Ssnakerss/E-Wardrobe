@@ -30,12 +30,30 @@ export class ItemsView implements View {
   private viewMode: ViewMode = this.loadViewMode();
   private isLoading = false;
   private lastError: Error | null = null;
+  private paginationEl: HTMLElement & { destroy?: () => void } | null = null;
 
   async mount(container: HTMLElement): Promise<void> {
     this.container = container;
     this.viewMode = this.loadViewMode();
     this.queryParams = this.loadQueryParams();
     document.title = 'Items — E-Wardrobe';
+
+    // Set up toggle listener once via event delegation
+    this.cleanup.push(
+      on(container, 'click', (e: Event) => {
+        const target = e.target as HTMLElement;
+        const action = target.getAttribute('data-action');
+        if (action === 'mode-cards') {
+          this.viewMode = 'cards';
+          this.saveViewMode('cards');
+          this.render();
+        } else if (action === 'mode-table') {
+          this.viewMode = 'table';
+          this.saveViewMode('table');
+          this.render();
+        }
+      }),
+    );
 
     await this.loadCategories();
     await this.loadItems();
@@ -107,6 +125,11 @@ export class ItemsView implements View {
   private async loadItems(): Promise<void> {
     if (this.isLoading) return;
     this.isLoading = true;
+
+    // Reset pagination when starting a new query (not load-more)
+    if (!this.queryParams.cursor) {
+      this.nextCursor = null;
+    }
 
     if (this.abortController) {
       this.abortController.abort();
@@ -200,21 +223,7 @@ export class ItemsView implements View {
     });
     container.appendChild(toggleContainer);
 
-    toggleContainer.addEventListener('click', (e: Event) => {
-      const target = e.target as HTMLElement;
-      const action = target.getAttribute('data-action');
-      if (action === 'mode-cards') {
-        this.viewMode = 'cards';
-        this.saveViewMode('cards');
-        this.render();
-      } else if (action === 'mode-table') {
-        this.viewMode = 'table';
-        this.saveViewMode('table');
-        this.render();
-      }
-    });
-
-    const mainContent = element({ tag: 'main-content', className: 'items-list' });
+    const mainContent = element({ tag: 'div', className: 'items-list' });
 
     if (this.isLoading) {
       mainContent.appendChild(createLoadingState('Loading items...'));
@@ -268,9 +277,14 @@ export class ItemsView implements View {
             categories: this.categories,
             onEdit: (itemId: string) => navigate(`/items/${itemId}/edit`),
             onDelete: async (_itemId: string) => {
-              const confirmed = confirm('Delete this item?');
+              // TODO: Implement actual delete — currently stub
+              const confirmed = await createConfirmDialog({
+                title: 'Delete item',
+                message: 'Are you sure you want to delete this item?',
+                confirmLabel: 'Delete',
+                confirmClass: 'btn--danger',
+              });
               if (!confirmed) return;
-              // Delete implementation would go here
             },
             onRowClick: (itemId: string) => navigate(`/items/${itemId}`),
           }),
@@ -281,6 +295,8 @@ export class ItemsView implements View {
     container.appendChild(mainContent);
 
     if (this.nextCursor) {
+      // Clean up previous pagination if any
+      this.paginationEl?.destroy?.();
       const pagination = createPagination({
         hasMore: true,
         isLoading: this.isLoading,
@@ -290,6 +306,7 @@ export class ItemsView implements View {
         },
       });
       container.appendChild(pagination);
+      this.paginationEl = pagination;
     }
 
     const addBtn = container.querySelector('[data-action="add"]');

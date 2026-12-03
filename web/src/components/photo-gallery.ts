@@ -20,6 +20,7 @@ export function createPhotoGallery(opts: PhotoGalleryOptions): HTMLElement {
   const cleanupFns: (() => void)[] = [];
   let currentVersion = baseVersion;
   let currentPhotos: Photo[] = [...photos];
+  let selectedPhotoId: string | null = null;
 
   const container = element({
     tag: 'div',
@@ -160,9 +161,6 @@ export function createPhotoGallery(opts: PhotoGalleryOptions): HTMLElement {
     });
 
     toolbarEl.appendChild(toolbar);
-
-    // Track selected photo for reorder
-    let selectedPhotoId: string | null = null;
 
     // Click on card selects it for reorder
     cleanupFns.push(

@@ -2,7 +2,7 @@
  * App header with navigation and user info.
  */
 
-import { element, on } from '../dom/element.js';
+import { element } from '../dom/element.js';
 import { getAuthState } from '../app/auth-store.js';
 import { navigate } from '../app/router.js';
 
@@ -124,7 +124,7 @@ function render(header: HTMLElement): void {
   if (authState.status === 'authenticated') {
     const logoutBtn = header.querySelector('[data-action="logout"]');
     if (logoutBtn) {
-      on(logoutBtn as EventTarget, 'click', async () => {
+      logoutBtn.addEventListener('click', async () => {
         try {
           const { logout } = await import('../api/auth.js');
           const { clearAuth } = await import('../app/auth-store.js');

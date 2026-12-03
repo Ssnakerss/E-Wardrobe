@@ -24,6 +24,7 @@ import {
 } from '../domain/category-tree.js';
 import type { View } from '../app/lifecycle.js';
 import type { ApiError } from '../api/errors.js';
+import { createToast } from './toast.js';
 
 interface CategoryNavOptions {
   onCategorySelect?: (categoryId: string) => void;
@@ -63,23 +64,21 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
   }
 
   async function handleCreate(parentId: string | null): Promise<void> {
-    console.log('[category-nav] handleCreate called, parentId:', parentId);
+    // TODO: Replace prompt with proper UI dialog component
     const name = prompt('Enter category name:');
-    console.log('[category-nav] prompt result:', name);
     if (!name || name.trim().length === 0) return;
 
     try {
-      console.log('[category-nav] calling createCategory:', { name: name.trim(), parent_id: parentId });
       const newCat = await createCategory({
         name: name.trim(),
         parent_id: parentId,
         sort_order: categories.filter((c) => c.parent_id === parentId).length,
       });
-      console.log('[category-nav] createCategory response:', newCat);
       categories.push(newCat);
       tree = buildCategoryTree(categories);
       render(containerRef.current);
     } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return;
       console.error('[category-nav] handleCreate error:', err);
       error = err as ApiError;
       render(containerRef.current);
@@ -90,6 +89,7 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
     const node = getCategoryById(tree, nodeId);
     if (!node) return;
 
+    // TODO: Replace prompt with proper UI dialog component
     const newName = prompt('Enter new name:', node.name);
     if (!newName || newName.trim().length === 0 || newName.trim() === node.name) return;
 
@@ -105,6 +105,7 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
       tree = buildCategoryTree(categories);
       render(containerRef.current);
     } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return;
       error = err as ApiError;
       render(containerRef.current);
     }
@@ -116,6 +117,7 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
 
     const descendantIds = getAllDescendantIds(tree, nodeId);
     if (newParentId !== null && descendantIds.includes(newParentId)) {
+      // TODO: Replace alert with proper UI error dialog
       alert('Cannot move a category into its own subtree.');
       return;
     }
@@ -168,10 +170,9 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
 
     try {
       if (node.archived_at) {
-        // Unarchive: update to set parent_id back (we use updateCategory with no archived field)
-        // Actually, we need to handle this differently - archive is done via delete
-        // For now, just reload
-        await loadCategories();
+        // Unarchive not supported by backend (only soft-delete via DELETE)
+        createToast({ type: 'warning', message: 'Unarchive is not available for categories' });
+        return;
       } else {
         await archiveCategory(nodeId, node.version);
         categories = categories.filter((c) => c.id !== nodeId);
@@ -438,6 +439,7 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
   }
 
   function handleMovePrompt(node: CategoryNode): void {
+    // TODO: Replace prompt/alert with proper UI dialog component
     const availableParents = getAvailableParents(tree, node.id);
     if (availableParents.length === 0) {
       alert('No valid parent categories available.');
@@ -524,7 +526,6 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
       const emptyCreateBtn = emptyState.querySelector('button.btn--primary');
       if (emptyCreateBtn) {
         on(emptyCreateBtn as HTMLElement, 'click', () => {
-          console.log('[category-nav] empty state create button clicked');
           void handleCreate(null);
         });
       }
@@ -554,10 +555,8 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
 
     // Attach create button handler
     const createBtn = wrapper.querySelector('button.btn--primary');
-    console.log('[category-nav] createBtn:', createBtn);
     if (createBtn) {
       on(createBtn as HTMLElement, 'click', () => {
-        console.log('[category-nav] create button clicked');
         void handleCreate(null);
       });
     }

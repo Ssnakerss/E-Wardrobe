@@ -134,6 +134,12 @@ export async function apiFetch<T>(
       const error = normalizeApiError(response, null, false);
       throw error;
     }
+
+    // If still 419, CSRF refresh didn't help — treat as server error
+    if (response.status === 419) {
+      const error = normalizeApiError(response, null, false);
+      throw error;
+    }
   }
 
   // Step 3: parse response body

@@ -18,8 +18,12 @@ export function buildItemPatch(original: Item, draft: Partial<ItemFields>): Item
     const originalValue = (original as unknown as Record<string, unknown>)[key];
     const draftValue = draft[key];
 
-    if (originalValue !== draftValue) {
-      (fields as Record<string, unknown>)[key] = draftValue;
+    // Normalize empty strings to null for consistent comparison
+    const normalizedOriginal = originalValue === '' ? null : originalValue;
+    const normalizedDraft = draftValue === '' ? null : draftValue;
+
+    if (normalizedOriginal !== normalizedDraft) {
+      (fields as Record<string, unknown>)[key] = normalizedDraft;
     }
   }
 

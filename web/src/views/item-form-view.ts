@@ -94,8 +94,10 @@ export class ItemFormView implements View {
   private storageDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   private _loadError: string | null = null;
   private formChanged = false;
+  private formInitialized = false;
 
   private markFormChanged(): void {
+    if (!this.formInitialized) return;
     this.formChanged = true;
     setDirtyFlag(true);
   }
@@ -125,6 +127,8 @@ export class ItemFormView implements View {
     if (this.storageDebounceTimer) {
       clearTimeout(this.storageDebounceTimer);
     }
+    // Clean up global datalist
+    document.getElementById('storage-suggestions')?.remove();
     this.container = null;
   }
 
@@ -388,6 +392,9 @@ export class ItemFormView implements View {
         }),
       );
     }
+
+    // Mark form as initialized — only user interactions after this point count as dirty
+    this.formInitialized = true;
   }
 
   private buildFormFields(): (Node | string)[] {

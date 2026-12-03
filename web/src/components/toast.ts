@@ -38,23 +38,10 @@ export function createToastRegion(): HTMLElement {
 
 /**
  * Create and display a toast notification.
+ * Delegates rendering to the toast region via the UI store subscription.
  */
-export function createToast(message: Omit<ToastMessage, 'id'>): string {
-  const id = showToast(message);
-  const toast = renderToast({ ...message, id });
-
-  const region = document.querySelector('.toast-region');
-  if (region) {
-    region.appendChild(toast);
-  }
-
-  // Auto-dismiss
-  setTimeout(() => {
-    dismissToast(id);
-    removeToast(toast);
-  }, TOAST_DURATION);
-
-  return id;
+export function createToast(message: Omit<ToastMessage, 'id'>): void {
+  showToast(message);
 }
 
 function renderToast(msg: ToastMessage): HTMLElement {

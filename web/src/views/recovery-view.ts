@@ -7,11 +7,10 @@ import { navigate } from '../app/router.js';
 import { validateRecovery, completeRecovery } from '../api/auth.js';
 import { createToast } from '../components/toast.js';
 
-let isLoading = false;
-
 export class RecoveryView {
   private container: HTMLElement | null = null;
   private cleanup: (() => void)[] = [];
+  private isLoading = false;
   private recoveryToken: string | null = null;
 
   async mount(container: HTMLElement): Promise<void> {
@@ -32,7 +31,6 @@ export class RecoveryView {
     }
     this.cleanup = [];
     this.container = null;
-    isLoading = false;
   }
 
   private extractToken(): string | null {
@@ -201,7 +199,7 @@ export class RecoveryView {
     // Form submission handler
     const submitHandler = async (e: Event) => {
       e.preventDefault();
-      if (isLoading) return;
+      if (this.isLoading) return;
 
       const formEl = container.querySelector<HTMLFormElement>('#recovery-form');
       if (!formEl) return;
@@ -227,7 +225,7 @@ export class RecoveryView {
         return;
       }
 
-      isLoading = true;
+      this.isLoading = true;
       errorContainer.innerHTML = '';
 
       const submitBtn = formEl.querySelector<HTMLButtonElement>('#recovery-submit');
@@ -257,7 +255,7 @@ export class RecoveryView {
           errorContainer.textContent = 'Network error. Please try again.';
         }
       } finally {
-        isLoading = false;
+        this.isLoading = false;
         if (submitBtn) {
           submitBtn.disabled = false;
           submitBtn.textContent = originalText ?? 'Reset Password';
