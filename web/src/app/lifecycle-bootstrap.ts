@@ -33,11 +33,10 @@ export async function bootstrap(): Promise<void> {
   if (authState.status === 'authenticated') {
     const returnUrl = getReturnUrlFromQuery();
     if (returnUrl && isSafeReturnUrl(returnUrl)) {
-      window.location.href = returnUrl;
-      return;
+      history.replaceState(null, '', returnUrl);
+    } else {
+      history.replaceState(null, '', '/items');
     }
-    window.location.href = '/items';
-    return;
   }
 
   startRouter();

@@ -81,9 +81,9 @@ WHERE user_id = sqlc.arg(user_id)
   AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status))
   AND (sqlc.narg(season)::text IS NULL OR season = sqlc.narg(season))
   AND (sqlc.narg(condition)::smallint IS NULL OR condition_rating = sqlc.narg(condition))
-  AND (sqlc.narg(cursor_updated_at)::timestamptz IS NULL
-       OR sqlc.narg(cursor_id)::uuid IS NULL
-       OR (updated_at, id) < (sqlc.narg(cursor_updated_at), sqlc.narg(cursor_id)))
+   AND (sqlc.narg(cursor_updated_at)::timestamptz IS NULL
+        OR sqlc.narg(cursor_id)::uuid IS NULL
+        OR (updated_at, id) < (sqlc.narg(cursor_updated_at)::timestamptz, sqlc.narg(cursor_id)::uuid))
 ORDER BY updated_at DESC, id DESC
 LIMIT sqlc.arg(page_limit)::integer;
 

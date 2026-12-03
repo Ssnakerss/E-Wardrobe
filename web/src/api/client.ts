@@ -86,8 +86,40 @@ export async function apiFetch<T>(
   const controller = new AbortController();
   const signal = options.signal || controller.signal;
 
+  // Step 1: fetch — only network errors land here
+  let response: Response;
   try {
-    let response = await fetch(url, {
+    response = await fetch(url, {
+      method,
+      credentials: 'same-origin',
+      headers,
+      body,
+      signal,
+      ...restOptions,
+    });
+  } catch (error: unknown) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw error;
+    }
+    // Only network-level failures from fetch()
+    const networkError = normalizeApiError(null, null, true);
+    throw networkError;
+  }
+
+  // Step 2: handle HTTP status codes
+  if (response.status === 401) {
+    handleUnauthorized();
+    const error = normalizeApiError(response, null, false);
+    throw error;
+  }
+
+  if (response.status === 419) {
+    await refreshCsrfToken();
+    const newCsrfToken = await getCsrfToken();
+    if (newCsrfToken) {
+      headers['X-CSRF-Token'] = newCsrfToken;
+    }
+    response = await fetch(url, {
       method,
       credentials: 'same-origin',
       headers,
@@ -96,65 +128,40 @@ export async function apiFetch<T>(
       ...restOptions,
     });
 
-    // Handle 401 — clear auth and redirect
+    // Re-check 401 after retry
     if (response.status === 401) {
       handleUnauthorized();
       const error = normalizeApiError(response, null, false);
       throw error;
     }
-
-    // Handle 419 — CSRF expired, refresh and retry once
-    if (response.status === 419) {
-      await refreshCsrfToken();
-      // Retry with new CSRF token
-      const newCsrfToken = await getCsrfToken();
-      if (newCsrfToken) {
-        headers['X-CSRF-Token'] = newCsrfToken;
-      }
-      response = await fetch(url, {
-        method,
-        credentials: 'same-origin',
-        headers,
-        body,
-        signal,
-        ...restOptions,
-      });
-    }
-
-    // Parse response
-    const contentType = response.headers.get('Content-Type') ?? '';
-
-    // 204 No Content
-    if (response.status === 204) {
-      return null as T;
-    }
-
-    if (!contentType.includes('application/json')) {
-      const error = normalizeApiError(response, null, false);
-      throw error;
-    }
-
-    const responseBody = await response.json();
-
-    if (!response.ok) {
-      const error = normalizeApiError(response, responseBody, false);
-      throw error;
-    }
-
-    return responseBody as T;
-  } catch (error: unknown) {
-    if (error instanceof DOMException && error.name === 'AbortError') {
-      throw error;
-    }
-
-    if (error instanceof Error && error.name === 'ApiError') {
-      throw error;
-    }
-
-    // Network error
-    const networkError = normalizeApiError(null, null, true);
-    throw networkError;
   }
+
+  // Step 3: parse response body
+  if (response.status === 204) {
+    return null as T;
+  }
+
+  const responseContentType = response.headers.get('Content-Type') ?? '';
+  if (!responseContentType.includes('application/json')) {
+    const error = normalizeApiError(response, null, false);
+    throw error;
+  }
+
+  let responseBody: unknown;
+  try {
+    responseBody = await response.json();
+  } catch {
+    // Invalid JSON body — treat as server error, not network error
+    const error = normalizeApiError(response, null, false);
+    throw error;
+  }
+
+  if (!response.ok) {
+    const error = normalizeApiError(response, responseBody, false);
+    throw error;
+  }
+
+  return responseBody as T;
 }
 
 /**

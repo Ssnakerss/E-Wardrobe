@@ -233,7 +233,7 @@ WHERE user_id = $1
   AND ($5::text IS NULL OR status = $5)
   AND ($6::text IS NULL OR season = $6)
   AND ($7::smallint IS NULL OR condition_rating = $7)
-  AND ($8 IS NULL OR $9 IS NULL OR (updated_at, id) < ($8, $9))
+   AND ($8::timestamptz IS NULL OR $9::uuid IS NULL OR (updated_at, id) < ($8::timestamptz, $9::uuid))
 ORDER BY updated_at DESC, id DESC
 LIMIT $10::integer
 `

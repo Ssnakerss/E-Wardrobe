@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -127,6 +128,7 @@ func (h *itemHandler) listItems(w http.ResponseWriter, r *http.Request) {
 
 	itemsList, err := h.svc.List(r.Context(), h.pool, opts)
 	if err != nil {
+		slog.Error("list items failed", "error", err, "user_id", opts.UserID, "limit", opts.Limit)
 		WriteError(w, mapItemError(err))
 		return
 	}

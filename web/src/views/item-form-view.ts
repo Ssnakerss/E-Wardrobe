@@ -205,7 +205,7 @@ export class ItemFormView implements View {
 
     const form = element({
       tag: 'form',
-      attrs: { id: 'item-form', noValidate: true },
+      attrs: { id: 'item-form' },
       children: this.buildFormFields(),
     });
 

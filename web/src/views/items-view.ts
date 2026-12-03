@@ -16,7 +16,6 @@ import { createErrorState } from '../components/error-state.js';
 import { createConfirmDialog } from '../components/confirm-dialog.js';
 import { createPagination } from '../components/pagination.js';
 import { serializeQueryParams, deserializeQueryParams } from '../domain/item.js';
-import { normalizeApiError } from '../api/errors.js';
 
 type ViewMode = 'cards' | 'table';
 
@@ -123,7 +122,14 @@ export class ItemsView implements View {
       this.lastError = null;
     } catch (error: unknown) {
       if (error instanceof DOMException && error.name === 'AbortError') return;
-      this.lastError = error instanceof Error ? error : new Error(String(error));
+      // ApiError is a plain object, not an Error instance — extract message from it
+      if (error != null && typeof error === 'object' && 'message' in error && 'kind' in error) {
+        this.lastError = new Error(String((error as Record<string, unknown>).message));
+      } else if (error instanceof Error) {
+        this.lastError = error;
+      } else {
+        this.lastError = new Error(String(error));
+      }
     } finally {
       this.isLoading = false;
     }
@@ -212,10 +218,11 @@ export class ItemsView implements View {
     if (this.isLoading) {
       mainContent.appendChild(createLoadingState('Loading items...'));
     } else if (this.lastError) {
-      const apiError = normalizeApiError(null, null, true);
+      const err = this.lastError as Error & { kind?: string; httpStatus?: number };
+      const isNetwork = err.httpStatus === 0 || err.kind === 'network';
       mainContent.appendChild(
         createErrorState({
-          title: apiError.httpStatus === 0 ? 'Connection error' : 'Error',
+          title: isNetwork ? 'Connection error' : 'Error',
           message: this.lastError.message || 'Failed to load items',
           retryLabel: 'Retry',
           onRetry: () => void this.loadItems(),
