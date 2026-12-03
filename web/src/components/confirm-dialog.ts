@@ -47,7 +47,8 @@ export function createConfirmDialog(opts: ConfirmDialogOptions): Promise<boolean
           children: [
             element({
               tag: 'button',
-              attrs: { type: 'button', className: 'btn', 'data-action': 'cancel' },
+              className: 'btn',
+              attrs: { type: 'button', 'data-action': 'cancel' },
               children: [opts.cancelLabel ?? 'Cancel'],
             }),
             element({

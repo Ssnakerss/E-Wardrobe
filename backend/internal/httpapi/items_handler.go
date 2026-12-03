@@ -57,12 +57,14 @@ func (h *itemHandler) createItem(w http.ResponseWriter, r *http.Request) {
 
 	var req itemFieldsPayload
 	if appErr := decodeJSON(w, r, &req); appErr != nil {
+		slog.Error("create item decode failed", "error", appErr, "user_id", userID)
 		WriteError(w, appErr)
 		return
 	}
 
 	input, appErr := req.toInput()
 	if appErr != nil {
+		slog.Error("create item validation failed", "error", appErr, "user_id", userID)
 		WriteError(w, appErr)
 		return
 	}

@@ -155,7 +155,8 @@ export class ItemsView implements View {
           }),
           element({
             tag: 'button',
-            attrs: { type: 'button', className: 'btn btn--primary', 'data-action': 'add' },
+            className: 'btn btn--primary',
+            attrs: { type: 'button', 'data-action': 'add' },
             children: ['Add Item'],
           }),
         ],

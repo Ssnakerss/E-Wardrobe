@@ -58,8 +58,8 @@ function render(header: HTMLElement): void {
       children: [
         element({
           tag: 'a',
-          attrs: { href: '/items', className: 'nav-link' },
-          children: ['Items'],
+          className: 'nav-link',
+          attrs: { href: '/items' },
         }),
       ],
     });
@@ -69,8 +69,8 @@ function render(header: HTMLElement): void {
       children: [
         element({
           tag: 'a',
-          attrs: { href: '/categories', className: 'nav-link' },
-          children: ['Categories'],
+          className: 'nav-link',
+          attrs: { href: '/categories' },
         }),
       ],
     });
@@ -80,8 +80,8 @@ function render(header: HTMLElement): void {
       children: [
         element({
           tag: 'a',
-          attrs: { href: '/archive', className: 'nav-link' },
-          children: ['Archive'],
+          className: 'nav-link',
+          attrs: { href: '/archive' },
         }),
       ],
     });
@@ -108,8 +108,8 @@ function render(header: HTMLElement): void {
       children: [
         element({
           tag: 'a',
-          attrs: { href: '/login', className: 'nav-link' },
-          children: ['Login'],
+          className: 'nav-link',
+          attrs: { href: '/login' },
         }),
       ],
     });

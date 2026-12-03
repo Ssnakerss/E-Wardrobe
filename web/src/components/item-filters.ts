@@ -160,7 +160,8 @@ export function createItemFilters(props: ItemFiltersProps): HTMLElement {
   // Reset button
   const resetBtn = element({
     tag: 'button',
-    attrs: { type: 'button', className: 'btn btn--sm', 'data-action': 'reset' },
+    className: 'btn btn--sm',
+    attrs: { type: 'button', 'data-action': 'reset' },
     children: ['Reset'],
   });
 

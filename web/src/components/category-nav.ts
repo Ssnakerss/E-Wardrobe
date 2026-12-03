@@ -63,19 +63,24 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
   }
 
   async function handleCreate(parentId: string | null): Promise<void> {
+    console.log('[category-nav] handleCreate called, parentId:', parentId);
     const name = prompt('Enter category name:');
+    console.log('[category-nav] prompt result:', name);
     if (!name || name.trim().length === 0) return;
 
     try {
+      console.log('[category-nav] calling createCategory:', { name: name.trim(), parent_id: parentId });
       const newCat = await createCategory({
         name: name.trim(),
         parent_id: parentId,
         sort_order: categories.filter((c) => c.parent_id === parentId).length,
       });
+      console.log('[category-nav] createCategory response:', newCat);
       categories.push(newCat);
       tree = buildCategoryTree(categories);
       render(containerRef.current);
     } catch (err) {
+      console.error('[category-nav] handleCreate error:', err);
       error = err as ApiError;
       render(containerRef.current);
     }
@@ -199,16 +204,16 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
       actions.push(
         element({
           tag: 'button',
+          className: 'btn btn--toggle',
           attrs: {
             type: 'button',
-            className: 'btn btn--toggle',
             'aria-label': isExpanded ? 'Collapse' : 'Expand',
           },
           children: [isExpanded ? '▾' : '▸'],
         }),
       );
     } else {
-      actions.push(element({ tag: 'span', attrs: { className: 'category-spacer' } }));
+      actions.push(element({ tag: 'span', className: 'category-spacer' }));
     }
 
     // Category name with archived indicator
@@ -217,7 +222,7 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
       nameParts.push(
         element({
           tag: 'span',
-          attrs: { className: 'category-name category-name--archived' },
+          className: 'category-name category-name--archived',
           children: ['[Archived] '],
         }),
       );
@@ -227,9 +232,7 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
     actions.push(
       element({
         tag: 'span',
-        attrs: {
-          className: 'category-name',
-        },
+        className: 'category-name',
         children: nameParts,
       }),
     );
@@ -237,7 +240,6 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
     // Action buttons (disabled for archived)
     const baseBtnAttrs: Record<string, string | boolean | null> = {
       type: 'button',
-      className: '',
       'aria-label': '',
     };
     if (isArchived) {
@@ -247,31 +249,33 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
     actions.push(
       element({
         tag: 'button',
-        attrs: { ...baseBtnAttrs, className: 'btn btn--icon btn--rename', 'aria-label': 'Rename' },
+        className: 'btn btn--icon btn--rename',
+        attrs: { ...baseBtnAttrs, 'aria-label': 'Rename' },
         children: ['✎'],
       }),
       element({
         tag: 'button',
-        attrs: { ...baseBtnAttrs, className: 'btn btn--icon btn--move', 'aria-label': 'Move' },
+        className: 'btn btn--icon btn--move',
+        attrs: { ...baseBtnAttrs, 'aria-label': 'Move' },
         children: ['⇄'],
       }),
       element({
         tag: 'button',
-        attrs: { ...baseBtnAttrs, className: 'btn btn--icon', 'aria-label': 'Archive' },
+        className: 'btn btn--icon',
+        attrs: { ...baseBtnAttrs, 'aria-label': 'Archive' },
         children: [node.archived_at ? '↩' : '🗂'],
       }),
       element({
         tag: 'button',
-        attrs: { ...baseBtnAttrs, className: 'btn btn--icon btn--delete', 'aria-label': 'Delete' },
+        className: 'btn btn--icon btn--delete',
+        attrs: { ...baseBtnAttrs, 'aria-label': 'Delete' },
         children: ['✕'],
       }),
     );
 
     const row = element({
       tag: 'div',
-      attrs: {
-        className: 'category-row',
-      },
+      className: 'category-row',
       children: actions,
     });
 
@@ -326,7 +330,8 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
   function renderTree(nodes: CategoryNode[], depth: number): HTMLElement {
     const ul = element({
       tag: 'ul',
-      attrs: { className: 'category-tree', role: 'tree' },
+      className: 'category-tree',
+      attrs: { role: 'tree' },
       children: nodes.map((node) => renderNode(node, depth)),
     });
 
@@ -415,8 +420,8 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
     const isExpanded = node.expanded ?? false;
     const li = element({
       tag: 'li',
+      className: `category-node category-node--depth-${depth}${isExpanded ? '' : ' category-node--collapsed'}`,
       attrs: {
-        className: `category-node category-node--depth-${depth}${isExpanded ? '' : ' category-node--collapsed'}`,
         'data-category-id': node.id,
         tabindex: '0',
         role: 'treeitem',
@@ -492,49 +497,53 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
     }
 
     if (tree.length === 0) {
-      mainEl.appendChild(
-        element({
-          tag: 'div',
-          attrs: { className: 'empty-state' },
-          children: [
-            element({
-              tag: 'h2',
-              className: 'empty-state__title',
-              children: ['No categories'],
-            }),
-            element({
-              tag: 'p',
-              children: ['Create your first category to organize items.'],
-            }),
-            element({
-              tag: 'button',
-              attrs: {
-                type: 'button',
-                className: 'btn btn--primary',
-              },
-              children: ['Create category'],
-            }),
-          ],
-        }),
-      );
+      const emptyState = element({
+        tag: 'div',
+        className: 'empty-state',
+        children: [
+          element({
+            tag: 'h2',
+            className: 'empty-state__title',
+            children: ['No categories'],
+          }),
+          element({
+            tag: 'p',
+            children: ['Create your first category to organize items.'],
+          }),
+          element({
+            tag: 'button',
+            className: 'btn btn--primary',
+            attrs: { type: 'button' },
+            children: ['Create category'],
+          }),
+        ],
+      });
+      mainEl.appendChild(emptyState);
+
+      // Attach create button handler for empty state
+      const emptyCreateBtn = emptyState.querySelector('button.btn--primary');
+      if (emptyCreateBtn) {
+        on(emptyCreateBtn as HTMLElement, 'click', () => {
+          console.log('[category-nav] empty state create button clicked');
+          void handleCreate(null);
+        });
+      }
       return;
     }
 
     const wrapper = element({
       tag: 'div',
-      attrs: { className: 'category-nav' },
+      className: 'category-nav',
       children: [
         element({
           tag: 'h1',
-          attrs: { className: 'view-title' },
+          className: 'view-title',
           children: ['Categories'],
         }),
         element({
           tag: 'button',
-          attrs: {
-            type: 'button',
-            className: 'btn btn--primary',
-          },
+          className: 'btn btn--primary',
+          attrs: { type: 'button' },
           children: ['+ New category'],
         }),
         renderTree(tree, 0),
@@ -545,8 +554,10 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
 
     // Attach create button handler
     const createBtn = wrapper.querySelector('button.btn--primary');
+    console.log('[category-nav] createBtn:', createBtn);
     if (createBtn) {
       on(createBtn as HTMLElement, 'click', () => {
+        console.log('[category-nav] create button clicked');
         void handleCreate(null);
       });
     }

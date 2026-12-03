@@ -124,17 +124,20 @@ export function createConflictDialog(opts: ConflictDialogOptions): void {
         children: [
           element({
             tag: 'button',
-            attrs: { type: 'button', className: 'btn', 'data-action': 'server' },
+            className: 'btn',
+            attrs: { type: 'button', 'data-action': 'server' },
             children: ['🔄 Load server version (discard changes)'],
           }),
           element({
             tag: 'button',
-            attrs: { type: 'button', className: 'btn btn--primary', 'data-action': 'draft' },
+            className: 'btn btn--primary',
+            attrs: { type: 'button', 'data-action': 'draft' },
             children: ['💾 Keep my changes'],
           }),
           element({
             tag: 'button',
-            attrs: { type: 'button', className: 'btn', 'data-action': 'manual' },
+            className: 'btn',
+            attrs: { type: 'button', 'data-action': 'manual' },
             children: ['📝 Review changes manually'],
           }),
         ],

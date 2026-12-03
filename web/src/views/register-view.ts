@@ -184,14 +184,16 @@ export class RegisterView {
           children: [
             element({
               tag: 'button',
-              attrs: { type: 'submit', className: 'btn btn--primary', id: 'register-submit' },
+              className: 'btn btn--primary',
+              attrs: { type: 'submit', id: 'register-submit' },
               children: ['Create Account'],
             }),
           ],
         }),
         element({
           tag: 'div',
-          attrs: { id: 'register-error', className: 'form-error', role: 'alert' },
+          className: 'form-error',
+          attrs: { id: 'register-error', role: 'alert' },
         }),
       ],
     });

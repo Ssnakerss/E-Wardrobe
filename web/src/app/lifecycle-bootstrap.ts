@@ -30,7 +30,9 @@ export async function bootstrap(): Promise<void> {
 
   const authState = await bootstrapAuth();
 
-  if (authState.status === 'authenticated') {
+  // Only redirect on initial load (root path) — don't override user's navigation
+  const currentPath = window.location.pathname;
+  if (authState.status === 'authenticated' && currentPath === '/') {
     const returnUrl = getReturnUrlFromQuery();
     if (returnUrl && isSafeReturnUrl(returnUrl)) {
       history.replaceState(null, '', returnUrl);

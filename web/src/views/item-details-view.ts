@@ -104,7 +104,8 @@ export class ItemDetailsView implements View {
           }),
           element({
             tag: 'a',
-            attrs: { href: '/items', className: 'btn btn--primary' },
+            className: 'btn btn--primary',
+            attrs: { href: '/items' },
             children: ['Back to items'],
           }),
         ],
@@ -150,7 +151,8 @@ export class ItemDetailsView implements View {
               }),
               element({
                 tag: 'a',
-                attrs: { href: '/items', className: 'btn' },
+                className: 'btn',
+                attrs: { href: '/items' },
                 children: ['Back to items'],
               }),
             ],
@@ -190,21 +192,20 @@ export class ItemDetailsView implements View {
             children: [
               element({
                 tag: 'button',
-                attrs: { type: 'button', className: 'btn', 'data-action': 'edit' },
+                className: 'btn',
+                attrs: { type: 'button', 'data-action': 'edit' },
                 children: ['Edit'],
               }),
               element({
                 tag: 'button',
-                attrs: {
-                  type: 'button',
-                  className: `btn ${current.archived_at ? 'btn--primary' : 'btn--danger'}`,
-                  'data-action': 'archive',
-                },
+                className: `btn ${current.archived_at ? 'btn--primary' : 'btn--danger'}`,
+                attrs: { type: 'button', 'data-action': 'archive' },
                 children: [this.item.archived_at ? 'Unarchive' : 'Archive'],
               }),
               element({
                 tag: 'button',
-                attrs: { type: 'button', className: 'btn btn--danger', 'data-action': 'delete' },
+                className: 'btn btn--danger',
+                attrs: { type: 'button', 'data-action': 'delete' },
                 children: ['Delete'],
               }),
             ],
@@ -250,7 +251,8 @@ export class ItemDetailsView implements View {
       children: [
         element({
           tag: 'button',
-          attrs: { type: 'button', className: 'btn btn--sm', 'data-action': 'worn-today' },
+          className: 'btn btn--sm',
+          attrs: { type: 'button', 'data-action': 'worn-today' },
           children: ['Worn today'],
         }),
       ],

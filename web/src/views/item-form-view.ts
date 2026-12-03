@@ -186,7 +186,8 @@ export class ItemFormView implements View {
             }),
             element({
               tag: 'a',
-              attrs: { href: '/items', className: 'btn btn--primary' },
+              className: 'btn btn--primary',
+              attrs: { href: '/items' },
               children: ['Back to items'],
             }),
           ],
@@ -203,40 +204,40 @@ export class ItemFormView implements View {
       }),
     );
 
-    const form = element({
-      tag: 'form',
-      attrs: { id: 'item-form' },
-      children: this.buildFormFields(),
-    });
-
-    container.appendChild(form);
-
-    // Error container
+    // Error container (outside form so it survives form reset)
     const errorContainer = element({
       tag: 'div',
-      attrs: { id: 'form-error', className: 'form-error', role: 'alert' },
+      className: 'form-error',
+      attrs: { id: 'form-error', role: 'alert' },
     });
-    container.appendChild(errorContainer);
 
-    // Actions
-    container.appendChild(
-      element({
-        tag: 'div',
-        attrs: { className: 'form-actions' },
-        children: [
+    // Actions (inside form so submit button triggers form submit)
+    const actions = element({
+      tag: 'div',
+      className: 'form-actions',
+      children: [
           element({
             tag: 'button',
-            attrs: { type: 'submit', className: 'btn btn--primary', id: 'form-submit' },
+            className: 'btn btn--primary',
+            attrs: { type: 'submit', id: 'form-submit' },
             children: [this.isEditMode ? 'Save Changes' : 'Create Item'],
           }),
           element({
             tag: 'a',
-            attrs: { href: '/items', className: 'btn', id: 'form-cancel' },
+            className: 'btn',
+            attrs: { href: '/items', id: 'form-cancel' },
             children: ['Cancel'],
           }),
-        ],
-      }),
-    );
+      ],
+    });
+
+    const form = element({
+      tag: 'form',
+      attrs: { id: 'item-form' },
+      children: [...this.buildFormFields(), errorContainer, actions],
+    });
+
+    container.appendChild(form);
 
     // Track form changes for dirty guard
     this.cleanup.push(
@@ -395,7 +396,7 @@ export class ItemFormView implements View {
     for (const field of FIELDS) {
       const group = element({
         tag: 'div',
-        attrs: { className: 'form-group' },
+        className: 'form-group',
         children: [
           element({
             tag: 'label',
@@ -407,7 +408,26 @@ export class ItemFormView implements View {
 
       let input: HTMLElement;
 
-      if (field.type === 'select' && field.options) {
+      // Category select is populated dynamically from the API
+      if (field.name === 'category_id') {
+        const options: Node[] = [
+          element({ tag: 'option', attrs: { value: '' }, children: ['— Select category —'] }),
+        ];
+        for (const cat of this.categories) {
+          options.push(
+            element({
+              tag: 'option',
+              attrs: { value: cat.id },
+              children: [cat.name],
+            }),
+          );
+        }
+        input = element({
+          tag: 'select',
+          attrs: { id: field.name, name: field.name },
+          children: options,
+        });
+      } else if (field.type === 'select' && field.options) {
         const options = [
           element({ tag: 'option', attrs: { value: '' }, children: ['— Select —'] }),
         ];
@@ -455,27 +475,6 @@ export class ItemFormView implements View {
         }
       }
 
-      // Category select needs dynamic options
-      if (field.name === 'category_id' && this.categories.length > 0) {
-        (input as HTMLSelectElement).innerHTML = '';
-        (input as HTMLSelectElement).appendChild(
-          element({
-            tag: 'option',
-            attrs: { value: '' },
-            children: ['— Select category —'],
-          }),
-        );
-        for (const cat of this.categories) {
-          const isSelected = this.isEditMode && this.item?.category_id === cat.id;
-          const opt = element({
-            tag: 'option',
-            attrs: { value: cat.id, selected: isSelected ? '' : null },
-            children: [cat.name],
-          });
-          (input as HTMLSelectElement).appendChild(opt);
-        }
-      }
-
       group.appendChild(input);
       fields.push(group);
     }
@@ -510,7 +509,14 @@ export class ItemFormView implements View {
         continue;
       }
 
-      // Parse numeric fields
+      // Parse integer fields (from select or number input)
+      if (field.name === 'purchase_year' || field.name === 'condition_rating' || field.name === 'preference_rating') {
+        const num = parseInt(value, 10);
+        (data as Record<string, unknown>)[field.name] = isNaN(num) ? null : num;
+        continue;
+      }
+
+      // Parse numeric input fields
       if (field.type === 'number') {
         const num = parseInt(value, 10);
         (data as Record<string, unknown>)[field.name] = isNaN(num) ? null : num;
