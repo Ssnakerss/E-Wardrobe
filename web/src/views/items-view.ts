@@ -5,7 +5,7 @@
 import { element, on } from '../dom/element.js';
 import type { View } from '../app/lifecycle.js';
 import { navigate } from '../app/router.js';
-import { fetchItems, type Item, type ItemsQueryParams } from '../api/items.js';
+import { fetchItems, deleteItem, type Item, type ItemsQueryParams } from '../api/items.js';
 import { fetchCategories } from '../api/categories.js';
 import { createItemCard } from '../components/item-card.js';
 import { createItemTable } from '../components/item-table.js';
@@ -263,9 +263,10 @@ export class ItemsView implements View {
                   confirmClass: 'btn--danger',
                 });
 
-                if (confirmed) {
-                  await this.loadItems();
-                }
+              if (confirmed) {
+                await deleteItem(item.id, item.version);
+                await this.loadItems();
+              }
               },
             }),
           );
@@ -276,15 +277,18 @@ export class ItemsView implements View {
             items: this.items,
             categories: this.categories,
             onEdit: (itemId: string) => navigate(`/items/${itemId}/edit`),
-            onDelete: async (_itemId: string) => {
-              // TODO: Implement actual delete — currently stub
+            onDelete: async (itemId: string) => {
+              const item = this.items.find((i) => i.id === itemId);
+              if (!item) return;
               const confirmed = await createConfirmDialog({
                 title: 'Delete item',
-                message: 'Are you sure you want to delete this item?',
+                message: 'Are you sure you want to delete this item? This cannot be undone.',
                 confirmLabel: 'Delete',
                 confirmClass: 'btn--danger',
               });
               if (!confirmed) return;
+              await deleteItem(item.id, item.version);
+              await this.loadItems();
             },
             onRowClick: (itemId: string) => navigate(`/items/${itemId}`),
           }),

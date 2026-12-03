@@ -97,10 +97,13 @@ export function createPhotoUploader(opts: PhotoUploaderOptions): PhotoUploaderCo
 
   // Start upload of all queued files
   async function startUpload(): Promise<void> {
+    const uploadedPhotos: Photo[] = [];
     await queue.upload(itemId, async (_fileId, file, sortOrder) => {
       try {
         const response = await uploadPhoto(itemId, file, sortOrder);
-        return response as unknown as Response;
+        const photo = response as unknown as Photo;
+        uploadedPhotos.push(photo);
+        return photo as unknown as Response;
       } catch (error) {
         if (error instanceof Error && 'kind' in error) {
           throw error;
@@ -117,8 +120,8 @@ export function createPhotoUploader(opts: PhotoUploaderOptions): PhotoUploaderCo
       onUploadError(`${failed.length} photo(s) failed to upload`);
     }
 
-    // Notify with current item photos
-    onUploadComplete([]);
+    // Notify with successfully uploaded photos
+    onUploadComplete(uploadedPhotos);
   }
 
   // Render the upload queue
