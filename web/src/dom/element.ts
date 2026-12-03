@@ -49,13 +49,15 @@ export function element(opts: ElementOptions): HTMLElement {
 
 /**
  * Attach event listener and return a cleanup function.
+ * Returns a no-op if target is null/undefined.
  */
 export function on<T extends EventTarget>(
-  target: T,
+  target: T | null | undefined,
   event: string,
   handler: (e: Event) => void,
   options?: boolean | AddEventListenerOptions,
 ): () => void {
+  if (!target) return () => {};
   target.addEventListener(event, handler as EventListener, options);
   return () => {
     target.removeEventListener(event, handler as EventListener, options);
