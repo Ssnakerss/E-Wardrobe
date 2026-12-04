@@ -84,6 +84,7 @@ export function createItemCard(props: ItemCardProps): HTMLElement {
   card.appendChild(content);
 
   // Actions
+  const { onEdit, onDelete } = props;
   const actions = element({
     tag: 'div',
     className: 'item-card__actions',
@@ -114,6 +115,24 @@ export function createItemCard(props: ItemCardProps): HTMLElement {
         : null,
     ].filter(Boolean),
   });
+
+  // Wire up Edit button
+  const editBtn = actions.querySelector<HTMLElement>('[data-action="edit"]');
+  if (editBtn && onEdit) {
+    editBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onEdit(props.item.id);
+    });
+  }
+
+  // Wire up Delete button
+  const deleteBtn = actions.querySelector<HTMLElement>('[data-action="delete"]');
+  if (deleteBtn && onDelete) {
+    deleteBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onDelete(props.item.id);
+    });
+  }
 
   card.appendChild(actions);
 
