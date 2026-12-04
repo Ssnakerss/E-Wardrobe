@@ -13,10 +13,13 @@ export function setDirtyFlag(isDirty: boolean): void {
 
   if (isDirty) {
     if (!confirmListener) {
-      confirmListener = (e: BeforeUnloadEvent) => {
-        e.preventDefault();
-        e.returnValue = '';
-        return '';
+      confirmListener = (_e: BeforeUnloadEvent) => {
+        // Modern browsers require assigning to returnValue
+        const e = event;
+        if (e) {
+          e.preventDefault();
+          (e as any).returnValue = true;
+        }
       };
       window.addEventListener('beforeunload', confirmListener);
     }

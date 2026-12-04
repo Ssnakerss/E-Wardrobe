@@ -7,8 +7,8 @@ import { element } from '../dom/element.js';
 export function createLoadingState(message: string = 'Loading...'): HTMLElement {
   return element({
     tag: 'div',
+    className: 'loading-state',
     attrs: {
-      className: 'loading-state',
       role: 'status',
       'aria-live': 'polite',
     },

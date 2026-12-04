@@ -30,9 +30,9 @@ export function createErrorState(opts: ErrorStateOptions): HTMLElement {
     children.push(
       element({
         tag: 'button',
+        className: 'btn btn--primary',
         attrs: {
           type: 'button',
-          className: 'btn btn--primary',
         },
         children: [opts.retryLabel],
       }),
@@ -41,8 +41,8 @@ export function createErrorState(opts: ErrorStateOptions): HTMLElement {
 
   return element({
     tag: 'div',
+    className: 'error-state',
     attrs: {
-      className: 'error-state',
       role: 'alert',
     },
     children,

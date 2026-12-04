@@ -53,9 +53,9 @@ export function createConfirmDialog(opts: ConfirmDialogOptions): Promise<boolean
             }),
             element({
               tag: 'button',
+              className: `btn ${opts.confirmClass ?? 'btn--primary'}`,
               attrs: {
                 type: 'button',
-                className: `btn ${opts.confirmClass ?? 'btn--primary'}`,
                 'data-action': 'confirm',
               },
               children: [opts.confirmLabel ?? 'Confirm'],

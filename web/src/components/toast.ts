@@ -11,10 +11,10 @@ const TOAST_DURATION = 5000;
 export function createToastRegion(): HTMLElement {
   const region = element({
     tag: 'div',
+    className: 'toast-region',
     attrs: {
       'aria-live': 'polite',
       'aria-atomic': 'true',
-      className: 'toast-region',
     },
   });
 
@@ -45,36 +45,70 @@ export function createToast(message: Omit<ToastMessage, 'id'>): void {
 }
 
 function renderToast(msg: ToastMessage): HTMLElement {
+  const children: (Node | string)[] = [
+    element({
+      tag: 'span',
+      className: 'toast__message',
+      children: [msg.message],
+    }),
+  ];
+
+  // Add undo button if undo action is available
+  if (msg.undoAction) {
+    children.push(
+      element({
+        tag: 'button',
+        className: 'toast__undo',
+        attrs: {
+          type: 'button',
+          'aria-label': 'Undo',
+          'data-toast-undo': msg.id,
+        },
+        children: ['Undo'],
+      }),
+    );
+  }
+
+  // Always add dismiss button
+  children.push(
+    element({
+      tag: 'button',
+      className: 'toast__dismiss',
+      attrs: {
+        type: 'button',
+        'aria-label': 'Dismiss',
+        'data-toast-id': msg.id,
+      },
+      children: ['\u00d7'],
+    }),
+  );
+
   const toast = element({
     tag: 'div',
     attrs: {
       className: `toast toast--${msg.type}`,
       role: 'alert',
     },
-    children: [
-      element({
-        tag: 'span',
-        className: 'toast__message',
-        children: [msg.message],
-      }),
-      element({
-        tag: 'button',
-        attrs: {
-          type: 'button',
-          className: 'toast__dismiss',
-          'aria-label': 'Dismiss',
-          'data-toast-id': msg.id,
-        },
-        children: ['\u00d7'],
-      }),
-    ],
+    children,
   });
 
   const dismissBtn = toast.querySelector('[data-toast-id]');
   if (dismissBtn) {
-    on(dismissBtn, 'click', () => {
+    on(dismissBtn as HTMLElement, 'click', () => {
       dismissToast(msg.id);
       removeToast(toast);
+    });
+  }
+
+  const undoBtn = toast.querySelector('[data-toast-undo]');
+  if (undoBtn) {
+    on(undoBtn as HTMLElement, 'click', () => {
+      dismissToast(msg.id);
+      removeToast(toast);
+      // Execute undo after a tick to let toast dismiss animation start
+      if (msg.undoAction) {
+        setTimeout(msg.undoAction, 0);
+      }
     });
   }
 

@@ -1,10 +1,12 @@
 /**
- * App header with navigation and user info.
+ * App header with navigation, user info, and theme toggle.
  */
 
-import { element } from '../dom/element.js';
+import { element, on } from '../dom/element.js';
 import { getAuthState } from '../app/auth-store.js';
 import { navigate } from '../app/router.js';
+import { getThemeMode, cycleThemeMode, subscribeTheme } from '../app/theme-store.js';
+import type { ThemeMode } from '../app/theme-store.js';
 
 export function createAppHeader(): HTMLElement {
   const header = element({
@@ -17,6 +19,14 @@ export function createAppHeader(): HTMLElement {
   // Re-render on auth state change
   // For simplicity, re-render is triggered by navigation events
   // A full implementation would subscribe to auth store
+
+  // Subscribe to theme changes to update the button icon
+  subscribeTheme(() => {
+    const themeBtn = header.querySelector('[data-action="theme"]');
+    if (themeBtn) {
+      renderThemeButton(themeBtn as HTMLElement);
+    }
+  });
 
   return header;
 }
@@ -34,9 +44,9 @@ function render(header: HTMLElement): void {
   // Logo / brand
   const brand = element({
     tag: 'a',
+    className: 'app-brand',
     attrs: {
       href: authState.status === 'authenticated' ? '/items' : '/',
-      className: 'app-brand',
     },
     children: [
       element({
@@ -120,6 +130,19 @@ function render(header: HTMLElement): void {
   nav.appendChild(links);
   header.appendChild(nav);
 
+  // Theme toggle button
+  const themeBtn = element({
+    tag: 'button',
+    className: 'nav-link theme-toggle',
+    attrs: {
+      type: 'button',
+      'data-action': 'theme',
+      'aria-label': 'Toggle theme',
+    },
+  });
+  renderThemeButton(themeBtn as HTMLElement);
+  nav.appendChild(themeBtn);
+
   // Logout handler
   if (authState.status === 'authenticated') {
     const logoutBtn = header.querySelector('[data-action="logout"]');
@@ -140,4 +163,52 @@ function render(header: HTMLElement): void {
       });
     }
   }
+
+  // Theme toggle handler
+  const currentThemeBtn = header.querySelector('[data-action="theme"]');
+  if (currentThemeBtn) {
+    on(currentThemeBtn as HTMLElement, 'click', () => {
+      cycleThemeMode();
+    });
+  }
+}
+
+/**
+ * Render the theme button icon based on current mode.
+ * Does NOT use innerHTML to preserve event listeners.
+ */
+function renderThemeButton(btn: HTMLElement): void {
+  const mode = getThemeMode();
+  // Icon mapping: auto = sun/moon, light = sun, dark = moon
+  const iconMap: Record<ThemeMode, string> = {
+    auto: '\u2600\uFE0F\u20E3', // ☀️️
+    light: '\u2600\uFE0F',       // ☀️
+    dark: '\uD83C\uDF19',        // 🌙
+  };
+  const labelMap: Record<ThemeMode, string> = {
+    auto: 'Auto',
+    light: 'Light',
+    dark: 'Dark',
+  };
+
+  // Remove old child spans without destroying listeners on the button itself
+  const oldIcon = btn.querySelector('.theme-toggle__icon');
+  const oldLabel = btn.querySelector('.theme-toggle__label');
+  if (oldIcon) oldIcon.remove();
+  if (oldLabel) oldLabel.remove();
+
+  btn.appendChild(
+    element({
+      tag: 'span',
+      className: 'theme-toggle__icon',
+      children: [iconMap[mode]],
+    }),
+  );
+  btn.appendChild(
+    element({
+      tag: 'span',
+      className: 'theme-toggle__label',
+      children: [labelMap[mode]],
+    }),
+  );
 }

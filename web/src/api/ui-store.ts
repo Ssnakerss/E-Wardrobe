@@ -4,15 +4,16 @@
 
 export type ListViewMode = 'cards' | 'table';
 
-export interface UiState {
-  listMode: ListViewMode;
-  toast: ToastMessage | null;
-}
-
 export interface ToastMessage {
   id: string;
   type: 'success' | 'error' | 'warning' | 'info';
   message: string;
+  undoAction?: () => void;
+}
+
+export interface UiState {
+  listMode: ListViewMode;
+  toast: ToastMessage | null;
 }
 
 let state: UiState = {
@@ -79,4 +80,15 @@ export function dismissToast(id: string): void {
   if (state.toast?.id === id) {
     setState({ toast: null });
   }
+}
+
+/**
+ * Execute the undo action for a toast and dismiss it.
+ */
+export function executeToastUndo(id: string): void {
+  const toast = state.toast;
+  if (toast?.id === id && toast.undoAction) {
+    toast.undoAction();
+  }
+  dismissToast(id);
 }

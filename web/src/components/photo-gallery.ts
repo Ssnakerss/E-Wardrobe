@@ -82,11 +82,11 @@ export function createPhotoGallery(opts: PhotoGalleryOptions): PhotoGalleryCompo
       children: [
         element({
           tag: 'img',
+          className: 'photo-gallery__thumb',
           attrs: {
             src: getPhotoThumbnailUrl(photo),
             alt: `Photo ${photo.sort_order + 1}`,
             loading: 'lazy',
-            className: 'photo-gallery__thumb',
           },
         }),
         element({
@@ -95,9 +95,9 @@ export function createPhotoGallery(opts: PhotoGalleryOptions): PhotoGalleryCompo
           children: [
             element({
               tag: 'button',
+              className: 'btn btn--icon',
               attrs: {
                 type: 'button',
-                className: 'btn btn--icon',
                 'aria-label': 'View full size',
                 'data-action': 'view',
               },
@@ -105,9 +105,9 @@ export function createPhotoGallery(opts: PhotoGalleryOptions): PhotoGalleryCompo
             }),
             element({
               tag: 'button',
+              className: 'btn btn--icon',
               attrs: {
                 type: 'button',
-                className: 'btn btn--icon',
                 'aria-label': 'Delete photo',
                 'data-action': 'delete',
               },
@@ -145,9 +145,9 @@ export function createPhotoGallery(opts: PhotoGalleryOptions): PhotoGalleryCompo
       children: [
         element({
           tag: 'button',
+          className: 'btn btn--sm',
           attrs: {
             type: 'button',
-            className: 'btn btn--sm',
             'data-action': 'reorder-left',
             disabled: 'disabled',
           },
@@ -155,9 +155,9 @@ export function createPhotoGallery(opts: PhotoGalleryOptions): PhotoGalleryCompo
         }),
         element({
           tag: 'button',
+          className: 'btn btn--sm',
           attrs: {
             type: 'button',
-            className: 'btn btn--sm',
             'data-action': 'reorder-right',
             disabled: 'disabled',
           },
@@ -301,8 +301,8 @@ export function createPhotoGallery(opts: PhotoGalleryOptions): PhotoGalleryCompo
 
     const overlay = element({
       tag: 'div',
+      className: 'lightbox-overlay',
       attrs: {
-        className: 'lightbox-overlay',
         'aria-modal': 'true',
         role: 'dialog',
         'aria-label': 'Photo viewer',
@@ -315,19 +315,19 @@ export function createPhotoGallery(opts: PhotoGalleryOptions): PhotoGalleryCompo
       children: [
         element({
           tag: 'button',
+          className: 'lightbox__close',
           attrs: {
             type: 'button',
-            className: 'lightbox__close',
             'aria-label': 'Close',
           },
           children: ['\u00d7'],
         }),
         element({
           tag: 'img',
+          className: 'lightbox__image',
           attrs: {
             src: `/api/v1/photos/${photo.id}/content?variant=original`,
             alt: `Photo ${photo.sort_order + 1}`,
-            className: 'lightbox__image',
           },
         }),
         element({
@@ -336,18 +336,18 @@ export function createPhotoGallery(opts: PhotoGalleryOptions): PhotoGalleryCompo
           children: [
             element({
               tag: 'button',
+              className: 'lightbox__prev',
               attrs: {
                 type: 'button',
-                className: 'lightbox__prev',
                 'aria-label': 'Previous photo',
               },
               children: ['\u2039'],
             }),
             element({
               tag: 'button',
+              className: 'lightbox__next',
               attrs: {
                 type: 'button',
-                className: 'lightbox__next',
                 'aria-label': 'Next photo',
               },
               children: ['\u203A'],
@@ -368,7 +368,9 @@ export function createPhotoGallery(opts: PhotoGalleryOptions): PhotoGalleryCompo
 
     function closeLightbox(): void {
       untrap();
-      document.body.removeChild(overlay);
+      if (overlay.parentNode) {
+        document.body.removeChild(overlay);
+      }
       restoreFocus();
     }
 

@@ -7,12 +7,16 @@ import { startRouter } from './router.js';
 import { registerRoutes } from './routes.js';
 import { createAppHeader } from '../components/app-header.js';
 import { createToastRegion } from '../components/toast.js';
+import { initTheme } from './theme-store.js';
 
 export async function bootstrap(): Promise<void> {
   const app = document.getElementById('app');
   if (!app) {
     throw new Error('#app element not found');
   }
+
+  // Initialize theme before rendering (prevents flash of wrong theme)
+  initTheme();
 
   const header = createAppHeader();
   const toastRegion = createToastRegion();

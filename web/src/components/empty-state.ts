@@ -34,9 +34,9 @@ export function createEmptyState(opts: EmptyStateOptions): HTMLElement {
     children.push(
       element({
         tag: 'button',
+        className: 'btn btn--primary',
         attrs: {
           type: 'button',
-          className: 'btn btn--primary',
         },
         children: [opts.actionLabel],
       }),
@@ -45,8 +45,8 @@ export function createEmptyState(opts: EmptyStateOptions): HTMLElement {
 
   return element({
     tag: 'div',
+    className: 'empty-state',
     attrs: {
-      className: 'empty-state',
       role: 'status',
     },
     children,

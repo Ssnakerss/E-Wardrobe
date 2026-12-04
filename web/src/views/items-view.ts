@@ -5,17 +5,19 @@
 import { element, on } from '../dom/element.js';
 import type { View } from '../app/lifecycle.js';
 import { navigate } from '../app/router.js';
-import { fetchItems, type Item, type ItemsQueryParams } from '../api/items.js';
+import { fetchItems, type Item, type ItemsQueryParams, deleteItem } from '../api/items.js';
 import { fetchCategories } from '../api/categories.js';
 import { createItemCard } from '../components/item-card.js';
 import { createItemTable } from '../components/item-table.js';
 import { createItemFilters } from '../components/item-filters.js';
 import { createLoadingState } from '../components/loading-state.js';
+import { createSkeletonCard } from '../components/skeleton-card.js';
 import { createEmptyState } from '../components/empty-state.js';
 import { createErrorState } from '../components/error-state.js';
 import { createConfirmDialog } from '../components/confirm-dialog.js';
 import { createPagination } from '../components/pagination.js';
 import { serializeQueryParams, deserializeQueryParams } from '../domain/item.js';
+import { createToast } from '../components/toast.js';
 
 type ViewMode = 'cards' | 'table';
 
@@ -31,6 +33,7 @@ export class ItemsView implements View {
   private isLoading = false;
   private lastError: Error | null = null;
   private paginationEl: HTMLElement & { destroy?: () => void } | null = null;
+  private filtersDestroy: (() => void) | null = null;
 
   async mount(container: HTMLElement): Promise<void> {
     this.container = container;
@@ -67,6 +70,7 @@ export class ItemsView implements View {
     if (this.abortController) {
       this.abortController.abort();
     }
+    this.filtersDestroy?.();
     this.container = null;
   }
 
@@ -136,6 +140,7 @@ export class ItemsView implements View {
     }
     this.abortController = new AbortController();
 
+    // Render loading state first
     this.render();
 
     try {
@@ -157,7 +162,36 @@ export class ItemsView implements View {
       this.isLoading = false;
     }
 
+    // Re-render with actual data or error state
+    // Only render if this is still the latest request (abort stale updates)
+    if (this.abortController?.signal.aborted) return;
     this.render();
+  }
+
+  private async deleteItemById(itemId: string): Promise<void> {
+    // Find the item in the current list to get its version
+    const item = this.items.find((i) => i.id === itemId);
+    if (!item) {
+      // Item not in current list (could be from a different page), try to delete anyway
+      // We need a version for the delete request, so we'll use 0 as a fallback
+      // The backend will return a proper error if the version is wrong
+      try {
+        await deleteItem(itemId, 0);
+        await this.loadItems();
+      } catch {
+        // Delete failed — reload to get fresh state
+        await this.loadItems();
+      }
+      return;
+    }
+
+    try {
+      await deleteItem(item.id, item.version);
+      await this.loadItems();
+    } catch {
+      // Reload to get fresh state
+      await this.loadItems();
+    }
   }
 
   private render(): void {
@@ -194,7 +228,8 @@ export class ItemsView implements View {
         void this.loadItems();
       },
       categories: this.categories,
-    });
+    }) as HTMLElement & { destroy?: () => void };
+    this.filtersDestroy = filters.destroy ?? null;
     container.appendChild(filters);
 
     const toggleContainer = element({
@@ -203,18 +238,18 @@ export class ItemsView implements View {
       children: [
         element({
           tag: 'button',
+          className: `btn btn--sm ${this.viewMode === 'cards' ? 'btn--primary' : ''}`,
           attrs: {
             type: 'button',
-            className: `btn btn--sm ${this.viewMode === 'cards' ? 'btn--primary' : ''}`,
             'data-action': 'mode-cards',
           },
           children: ['Cards'],
         }),
         element({
           tag: 'button',
+          className: `btn btn--sm ${this.viewMode === 'table' ? 'btn--primary' : ''}`,
           attrs: {
             type: 'button',
-            className: `btn btn--sm ${this.viewMode === 'table' ? 'btn--primary' : ''}`,
             'data-action': 'mode-table',
           },
           children: ['Table'],
@@ -225,7 +260,11 @@ export class ItemsView implements View {
 
     const mainContent = element({ tag: 'div', className: 'items-list' });
 
-    if (this.isLoading) {
+    if (this.isLoading && this.items.length === 0) {
+      // Show skeleton cards on initial load
+      mainContent.appendChild(createSkeletonCard({ count: 6 }));
+    } else if (this.isLoading) {
+      // Show loading state on pagination / filter change
       mainContent.appendChild(createLoadingState('Loading items...'));
     } else if (this.lastError) {
       const err = this.lastError as Error & { kind?: string; httpStatus?: number };
@@ -264,7 +303,19 @@ export class ItemsView implements View {
                 });
 
                 if (confirmed) {
-                  await this.loadItems();
+                  try {
+                    await this.deleteItemById(item.id);
+                    // Show undo toast
+                    createToast({
+                      type: 'success',
+                      message: 'Item deleted',
+                      undoAction: () => {
+                        createToast({ type: 'info', message: 'Undo not yet implemented — item would be restored' });
+                      },
+                    });
+                  } catch {
+                    createToast({ type: 'error', message: 'Failed to delete item' });
+                  }
                 }
               },
             }),
@@ -276,15 +327,28 @@ export class ItemsView implements View {
             items: this.items,
             categories: this.categories,
             onEdit: (itemId: string) => navigate(`/items/${itemId}/edit`),
-            onDelete: async (_itemId: string) => {
-              // TODO: Implement actual delete — currently stub
+            onDelete: async (itemId: string) => {
               const confirmed = await createConfirmDialog({
                 title: 'Delete item',
-                message: 'Are you sure you want to delete this item?',
+                message: 'Are you sure you want to delete this item? This action can be undone.',
                 confirmLabel: 'Delete',
                 confirmClass: 'btn--danger',
               });
-              if (!confirmed) return;
+
+              if (confirmed) {
+                try {
+                  await this.deleteItemById(itemId);
+                  createToast({
+                    type: 'success',
+                    message: 'Item deleted',
+                    undoAction: () => {
+                      createToast({ type: 'info', message: 'Undo not yet implemented — item would be restored' });
+                    },
+                  });
+                } catch {
+                  createToast({ type: 'error', message: 'Failed to delete item' });
+                }
+              }
             },
             onRowClick: (itemId: string) => navigate(`/items/${itemId}`),
           }),

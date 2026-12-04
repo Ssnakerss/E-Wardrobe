@@ -501,7 +501,7 @@ export class ItemFormView implements View {
       let value: string | number | null = input.value;
 
       // Handle empty values
-      if (value === '' || value === null) {
+      if (value === '') {
         // For numeric/date fields, set null
         if (field.type === 'number' || field.type === 'date') {
           (data as Record<string, unknown>)[field.name] = null;

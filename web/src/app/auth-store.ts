@@ -52,7 +52,16 @@ export async function bootstrapAuth(): Promise<AuthState> {
 
     const data = await resp.json();
 
-    if (data && typeof data === 'object' && 'id' in data && 'email' in data && 'status' in data) {
+    if (
+      data &&
+      typeof data === 'object' &&
+      'id' in data &&
+      'email' in data &&
+      'status' in data &&
+      typeof (data as Record<string, unknown>).id === 'string' &&
+      typeof (data as Record<string, unknown>).email === 'string' &&
+      typeof (data as Record<string, unknown>).status === 'string'
+    ) {
       const user = data as User;
       setState({ status: 'authenticated', user });
       return { status: 'authenticated', user };

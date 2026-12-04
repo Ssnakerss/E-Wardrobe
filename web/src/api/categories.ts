@@ -64,8 +64,9 @@ export async function deleteCategory(id: string, baseVersion: number): Promise<v
 
 /**
  * Archive a category (soft delete via DELETE with base_version query param).
- * @deprecated Use deleteCategory — both functions call the same backend endpoint.
  * Backend: DELETE /categories/{id}?base_version=N
+ * Note: Both deleteCategory and archiveCategory map to the same endpoint.
+ * Use archiveCategory when you want to semantically distinguish from permanent deletion.
  */
 export async function archiveCategory(id: string, baseVersion: number): Promise<void> {
   const url = new URL(`/api/v1/categories/${id}`, config.apiBase);

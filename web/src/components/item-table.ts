@@ -105,9 +105,9 @@ function createTableRow(
         children: [
           element({
             tag: 'button',
+            className: 'btn btn--icon',
             attrs: {
               type: 'button',
-              className: 'btn btn--icon',
               'data-action': 'edit',
               'data-item-id': item.id,
             },
@@ -115,9 +115,9 @@ function createTableRow(
           }),
           element({
             tag: 'button',
+            className: 'btn btn--icon btn--icon--danger',
             attrs: {
               type: 'button',
-              className: 'btn btn--icon btn--icon--danger',
               'data-action': 'delete',
               'data-item-id': item.id,
             },

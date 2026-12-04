@@ -91,9 +91,9 @@ export function createItemCard(props: ItemCardProps): HTMLElement {
       props.onEdit
         ? element({
             tag: 'button',
+            className: 'btn btn--icon',
             attrs: {
               type: 'button',
-              className: 'btn btn--icon',
               'data-action': 'edit',
               'data-item-id': props.item.id,
             },
@@ -103,9 +103,9 @@ export function createItemCard(props: ItemCardProps): HTMLElement {
       props.onDelete
         ? element({
             tag: 'button',
+            className: 'btn btn--icon btn--icon--danger',
             attrs: {
               type: 'button',
-              className: 'btn btn--icon btn--icon--danger',
               'data-action': 'delete',
               'data-item-id': props.item.id,
             },

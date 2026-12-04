@@ -24,9 +24,9 @@ export function createItemFilters(props: ItemFiltersProps): HTMLElement {
   // Search input
   const searchInput = element({
     tag: 'input',
+    className: 'item-filters__search',
     attrs: {
       type: 'search',
-      className: 'item-filters__search',
       placeholder: 'Search items...',
       value: props.value.q ?? '',
     },
@@ -34,6 +34,14 @@ export function createItemFilters(props: ItemFiltersProps): HTMLElement {
 
   // Debounced search handler
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
+
+  // Return cleanup function for the timer
+  const cleanup = () => {
+    if (searchTimer) {
+      clearTimeout(searchTimer);
+      searchTimer = null;
+    }
+  };
 
   on(searchInput, 'input', (e: Event) => {
     const value = (e.target as HTMLInputElement).value;
@@ -43,6 +51,9 @@ export function createItemFilters(props: ItemFiltersProps): HTMLElement {
       searchTimer = null;
     }, 300);
   });
+
+  // Expose cleanup via destroy method on container
+  (container as HTMLElement & { destroy?: () => void }).destroy = cleanup;
 
   // Category select
   const catOptions = [
@@ -145,9 +156,9 @@ export function createItemFilters(props: ItemFiltersProps): HTMLElement {
   // Archived toggle
   const archivedCheckbox = element({
     tag: 'input',
+    className: 'item-filters__checkbox',
     attrs: {
       type: 'checkbox',
-      className: 'item-filters__checkbox',
       id: 'filter-archived',
       checked: props.value.archived ? '' : null,
     },

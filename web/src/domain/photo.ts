@@ -42,10 +42,17 @@ const JPEG_TYPE = 'image/jpeg';
 
 /**
  * Generate a unique ID for upload files.
+ * Uses a module-level counter seeded by timestamp for uniqueness across hot-reloads.
  */
 let _idCounter = 0;
+let _idSeed = Date.now();
 
 function generateId(): string {
+  // Reset counter if more than a minute has passed (handles hot-reload gaps)
+  if (Date.now() - _idSeed > 60000) {
+    _idCounter = 0;
+    _idSeed = Date.now();
+  }
   return `upload-${Date.now()}-${++_idCounter}`;
 }
 

@@ -109,9 +109,9 @@ export class LoginView {
           children: [
             element({
               tag: 'button',
+              className: 'btn btn--primary',
               attrs: {
                 type: 'submit',
-                className: 'btn btn--primary',
                 id: 'login-submit',
               },
               children: ['Login'],
@@ -122,9 +122,9 @@ export class LoginView {
         // Error container
         element({
           tag: 'div',
+          className: 'form-error',
           attrs: {
             id: 'login-error',
-            className: 'form-error',
             role: 'alert',
           },
         }),

@@ -101,6 +101,17 @@ async function handlePopState(): Promise<void> {
       if (main) {
         main.innerHTML = '';
         await view.mount(main);
+      } else {
+        console.error('Missing <main> element in DOM');
+        const app = document.getElementById('app');
+        if (app) {
+          app.innerHTML = `
+            <div class="error-state" role="alert">
+              <h2>Application Error</h2>
+              <p>Missing main element. Please refresh the page.</p>
+            </div>
+          `;
+        }
       }
     } catch (error) {
       console.error('Failed to load view:', error);

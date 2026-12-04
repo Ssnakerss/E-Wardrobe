@@ -16,9 +16,8 @@ interface CategorySelectOptions {
 export function createCategorySelect(opts: CategorySelectOptions = {}): HTMLElement {
   const select = element({
     tag: 'select',
-    attrs: {
-      className: 'form-control',
-    },
+    className: 'form-control',
+    attrs: {},
     children: [
       element({
         tag: 'option',

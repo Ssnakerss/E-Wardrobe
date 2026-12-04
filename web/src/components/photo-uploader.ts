@@ -42,9 +42,9 @@ export function createPhotoUploader(opts: PhotoUploaderOptions): PhotoUploaderCo
         children: [
           element({
             tag: 'input',
+            className: 'photo-uploader__input',
             attrs: {
               type: 'file',
-              className: 'photo-uploader__input',
               accept: 'image/jpeg',
               multiple: 'multiple',
             },
@@ -99,8 +99,9 @@ export function createPhotoUploader(opts: PhotoUploaderOptions): PhotoUploaderCo
   async function startUpload(): Promise<void> {
     await queue.upload(itemId, async (_fileId, file, sortOrder) => {
       try {
-        const response = await uploadPhoto(itemId, file, sortOrder);
-        return response as unknown as Response;
+        await uploadPhoto(itemId, file, sortOrder);
+        // Return a 200 Response to signal success
+        return new Response(null, { status: 200, statusText: 'OK' });
       } catch (error) {
         if (error instanceof Error && 'kind' in error) {
           throw error;
@@ -154,9 +155,9 @@ export function createPhotoUploader(opts: PhotoUploaderOptions): PhotoUploaderCo
     if (uploadFile.status === 'failed') {
       const retryBtn = element({
         tag: 'button',
+        className: 'btn btn--sm',
         attrs: {
           type: 'button',
-          className: 'btn btn--sm',
           'aria-label': 'Retry upload',
         },
         children: ['Retry'],

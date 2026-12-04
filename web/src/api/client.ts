@@ -185,9 +185,10 @@ function handleUnauthorized(): void {
 
   // Redirect after a tick to allow error handling
   setTimeout(() => {
-    redirectPending = false;
     const currentPath = window.location.pathname + window.location.search;
     window.location.href = `/login?return_url=${encodeURIComponent(currentPath)}`;
+    // Reset flag after navigation starts — if user somehow returns, next 401 works
+    redirectPending = false;
   }, 0);
 }
 

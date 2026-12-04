@@ -182,8 +182,8 @@ export class RegisterView {
           children: [
             element({
               tag: 'button',
-              className: 'btn btn--primary',
               attrs: { type: 'submit', id: 'register-submit' },
+              className: 'btn btn--primary',
               children: ['Create Account'],
             }),
           ],

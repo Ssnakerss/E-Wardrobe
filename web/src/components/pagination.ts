@@ -17,9 +17,9 @@ export interface PaginationElement extends HTMLElement {
 export function createPagination(opts: PaginationOptions): PaginationElement {
   const btn = element({
     tag: 'button',
+    className: 'btn btn--sm',
     attrs: {
       type: 'button',
-      className: 'btn btn--sm',
       disabled: opts.isLoading,
       'data-action': 'load-more',
     },

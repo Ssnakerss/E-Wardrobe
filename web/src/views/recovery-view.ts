@@ -172,9 +172,9 @@ export class RecoveryView {
           children: [
             element({
               tag: 'button',
+              className: 'btn btn--primary',
               attrs: {
                 type: 'submit',
-                className: 'btn btn--primary',
                 id: 'recovery-submit',
               },
               children: ['Reset Password'],
@@ -185,9 +185,9 @@ export class RecoveryView {
         // Error container
         element({
           tag: 'div',
+          className: 'form-error',
           attrs: {
             id: 'recovery-error',
-            className: 'form-error',
             role: 'alert',
           },
         }),
