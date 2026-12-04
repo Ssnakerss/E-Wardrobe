@@ -3,7 +3,7 @@
  */
 
 import { element, on } from '../dom/element.js';
-import { getAuthState } from '../app/auth-store.js';
+import { getAuthState, subscribeAuth } from '../app/auth-store.js';
 import { navigate } from '../app/router.js';
 import { getThemeMode, cycleThemeMode, subscribeTheme } from '../app/theme-store.js';
 import type { ThemeMode } from '../app/theme-store.js';
@@ -16,9 +16,10 @@ export function createAppHeader(): HTMLElement {
 
   render(header);
 
-  // Re-render on auth state change
-  // For simplicity, re-render is triggered by navigation events
-  // A full implementation would subscribe to auth store
+  // Re-render on auth state change so nav links update after login
+  subscribeAuth(() => {
+    render(header);
+  });
 
   // Subscribe to theme changes to update the button icon
   subscribeTheme(() => {
@@ -70,6 +71,7 @@ function render(header: HTMLElement): void {
           tag: 'a',
           className: 'nav-link',
           attrs: { href: '/items' },
+          children: ['Items'],
         }),
       ],
     });
@@ -81,6 +83,7 @@ function render(header: HTMLElement): void {
           tag: 'a',
           className: 'nav-link',
           attrs: { href: '/categories' },
+          children: ['Categories'],
         }),
       ],
     });
@@ -92,6 +95,7 @@ function render(header: HTMLElement): void {
           tag: 'a',
           className: 'nav-link',
           attrs: { href: '/archive' },
+          children: ['Archive'],
         }),
       ],
     });
@@ -101,9 +105,9 @@ function render(header: HTMLElement): void {
       children: [
         element({
           tag: 'button',
+          className: 'nav-link nav-link--danger',
           attrs: {
             type: 'button',
-            className: 'nav-link nav-link--danger',
             'data-action': 'logout',
           },
           children: ['Logout'],
@@ -120,6 +124,7 @@ function render(header: HTMLElement): void {
           tag: 'a',
           className: 'nav-link',
           attrs: { href: '/login' },
+          children: ['Login'],
         }),
       ],
     });

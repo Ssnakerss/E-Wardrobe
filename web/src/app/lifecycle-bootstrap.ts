@@ -18,6 +18,9 @@ export async function bootstrap(): Promise<void> {
   // Initialize theme before rendering (prevents flash of wrong theme)
   initTheme();
 
+  // Determine auth state BEFORE creating the header so the nav renders correctly
+  const authState = await bootstrapAuth();
+
   const header = createAppHeader();
   const toastRegion = createToastRegion();
 
@@ -31,8 +34,6 @@ export async function bootstrap(): Promise<void> {
   window.addEventListener('auth:unauthorized', () => {
     handleUnauthorized();
   });
-
-  const authState = await bootstrapAuth();
 
   // Only redirect on initial load (root path) — don't override user's navigation
   const currentPath = window.location.pathname;
