@@ -7,6 +7,7 @@ import { getAuthState, subscribeAuth } from '../app/auth-store.js';
 import { navigate } from '../app/router.js';
 import { getThemeMode, cycleThemeMode, subscribeTheme } from '../app/theme-store.js';
 import type { ThemeMode } from '../app/theme-store.js';
+import { createConfirmDialog } from './confirm-dialog.js';
 
 export function createAppHeader(): HTMLElement {
   const header = element({
@@ -153,6 +154,15 @@ function render(header: HTMLElement): void {
     const logoutBtn = header.querySelector('[data-action="logout"]');
     if (logoutBtn) {
       logoutBtn.addEventListener('click', async () => {
+        const confirmed = await createConfirmDialog({
+          title: 'Log out',
+          message: 'Are you sure you want to log out?',
+          confirmLabel: 'Log out',
+          cancelLabel: 'Cancel',
+          confirmClass: 'btn--danger',
+        });
+        if (!confirmed) return;
+
         try {
           const { logout } = await import('../api/auth.js');
           const { clearAuth } = await import('../app/auth-store.js');

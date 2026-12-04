@@ -75,7 +75,7 @@ RETURNING *;
 SELECT * FROM items
 WHERE user_id = sqlc.arg(user_id)
   AND deleted_at IS NULL
-  AND (sqlc.arg(include_archived)::boolean IS FALSE OR archived_at IS NULL)
+  AND (sqlc.arg(include_archived)::boolean IS TRUE OR archived_at IS NULL)
   AND (sqlc.narg(category_id)::uuid IS NULL OR category_id = sqlc.narg(category_id))
   AND (sqlc.narg(query)::text IS NULL OR
        LOWER(name) LIKE LOWER(sqlc.narg(query)) OR
@@ -96,7 +96,7 @@ LIMIT sqlc.arg(page_limit)::integer;
 SELECT COUNT(*) FROM items
 WHERE user_id = sqlc.arg(user_id)
   AND deleted_at IS NULL
-  AND (sqlc.arg(include_archived)::boolean IS FALSE OR archived_at IS NULL)
+  AND (sqlc.arg(include_archived)::boolean IS TRUE OR archived_at IS NULL)
   AND (sqlc.narg(category_id)::uuid IS NULL OR category_id = sqlc.narg(category_id))
   AND (sqlc.narg(query)::text IS NULL OR
        LOWER(name) LIKE LOWER(sqlc.narg(query)) OR

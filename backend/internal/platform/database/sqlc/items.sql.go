@@ -60,7 +60,7 @@ const countItems = `-- name: CountItems :one
 SELECT COUNT(*) FROM items
 WHERE user_id = $1
   AND deleted_at IS NULL
-  AND ($2::boolean IS FALSE OR archived_at IS NULL)
+  AND ($2::boolean IS TRUE OR archived_at IS NULL)
   AND ($3::uuid IS NULL OR category_id = $3)
   AND ($4::text IS NULL OR
        LOWER(name) LIKE LOWER($4) OR
@@ -255,7 +255,7 @@ const listItems = `-- name: ListItems :many
 SELECT id, user_id, category_id, name, brand, description, purchase_year, purchase_price, price_currency, purchase_place, condition_rating, preference_rating, last_worn_on, storage_location, season, color, size, status, version, archived_at, deleted_at, created_at, updated_at FROM items
 WHERE user_id = $1
   AND deleted_at IS NULL
-  AND ($2::boolean IS FALSE OR archived_at IS NULL)
+  AND ($2::boolean IS TRUE OR archived_at IS NULL)
   AND ($3::uuid IS NULL OR category_id = $3)
   AND ($4::text IS NULL OR
        LOWER(name) LIKE LOWER($4) OR
