@@ -11,8 +11,11 @@ INSERT INTO items (
 RETURNING *;
 
 -- name: GetItem :one
-SELECT * FROM items
-WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL
+SELECT i.*, c.name AS category_name
+FROM items i
+LEFT JOIN categories c
+  ON c.id = i.category_id AND c.user_id = i.user_id AND c.deleted_at IS NULL
+WHERE i.id = $1 AND i.user_id = $2 AND i.deleted_at IS NULL
 LIMIT 1;
 
 -- name: UpdateItem :one

@@ -10,6 +10,7 @@ interface ItemCardProps {
   item: Item;
   onEdit?: (id: string) => void;
   onDelete?: (id: string) => void;
+  onItemClick?: (id: string) => void;
 }
 
 export function createItemCard(props: ItemCardProps): HTMLElement {
@@ -84,7 +85,7 @@ export function createItemCard(props: ItemCardProps): HTMLElement {
   card.appendChild(content);
 
   // Actions
-  const { onEdit, onDelete } = props;
+  const { onEdit, onDelete, onItemClick } = props;
   const actions = element({
     tag: 'div',
     className: 'item-card__actions',
@@ -131,6 +132,17 @@ export function createItemCard(props: ItemCardProps): HTMLElement {
     deleteBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       onDelete(props.item.id);
+    });
+  }
+
+  // Clicking the card (outside action buttons) opens the item details
+  if (onItemClick) {
+    card.addEventListener('click', (e) => {
+      if (e.target instanceof HTMLElement) {
+        const actionBtn = e.target.closest('[data-action]');
+        if (actionBtn) return;
+      }
+      onItemClick(props.item.id);
     });
   }
 

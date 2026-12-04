@@ -11,6 +11,7 @@ type Item struct {
 	ID               uuid.UUID
 	UserID           uuid.UUID
 	CategoryID       uuid.UUID
+	CategoryName     *string
 	Name             string
 	Brand            *string
 	Description      *string

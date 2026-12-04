@@ -59,7 +59,7 @@ func (r *Repository) Create(ctx context.Context, exec database.Executor, item It
 func (r *Repository) GetByID(ctx context.Context, exec database.Executor, id, userID uuid.UUID) (Item, error) {
 	q := sqlc.NewFromExecutor(exec)
 
-	i, err := q.GetItem(ctx, sqlc.GetItemParams{
+	row, err := q.GetItem(ctx, sqlc.GetItemParams{
 		ID:     id,
 		UserID: userID,
 	})
@@ -67,7 +67,7 @@ func (r *Repository) GetByID(ctx context.Context, exec database.Executor, id, us
 		return Item{}, fmt.Errorf("get item: %w", err)
 	}
 
-	return toItem(i), nil
+	return toItemWithCategory(row), nil
 }
 
 // Update updates an item with version check.
@@ -275,4 +275,36 @@ func toItem(i sqlc.Item) Item {
 		CreatedAt:        i.CreatedAt,
 		UpdatedAt:        i.UpdatedAt,
 	}
+}
+
+// toItemWithCategory converts a sqlc.GetItemRow (which includes category_name
+// from the LEFT JOIN in GetItem) to a domain Item.
+func toItemWithCategory(r sqlc.GetItemRow) Item {
+	it := toItem(sqlc.Item{
+		ID:               r.ID,
+		UserID:           r.UserID,
+		CategoryID:       r.CategoryID,
+		Name:             r.Name,
+		Brand:            r.Brand,
+		Description:      r.Description,
+		PurchaseYear:     r.PurchaseYear,
+		PurchasePrice:    r.PurchasePrice,
+		PriceCurrency:    r.PriceCurrency,
+		PurchasePlace:    r.PurchasePlace,
+		ConditionRating:  r.ConditionRating,
+		PreferenceRating: r.PreferenceRating,
+		LastWornOn:       r.LastWornOn,
+		StorageLocation:  r.StorageLocation,
+		Season:           r.Season,
+		Color:            r.Color,
+		Size:             r.Size,
+		Status:           r.Status,
+		Version:          r.Version,
+		ArchivedAt:       r.ArchivedAt,
+		DeletedAt:        r.DeletedAt,
+		CreatedAt:        r.CreatedAt,
+		UpdatedAt:        r.UpdatedAt,
+	})
+	it.CategoryName = r.CategoryName
+	return it
 }

@@ -600,6 +600,7 @@ func itemJSON(item items.Item) map[string]any {
 	return map[string]any{
 		"id":                item.ID,
 		"category_id":       item.CategoryID,
+		"category_name":     optString(item.CategoryName),
 		"name":              item.Name,
 		"brand":             optString(item.Brand),
 		"description":       optString(item.Description),

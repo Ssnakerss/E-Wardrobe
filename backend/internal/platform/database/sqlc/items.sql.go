@@ -179,8 +179,11 @@ func (q *Queries) CreateItem(ctx context.Context, arg CreateItemParams) (Item, e
 }
 
 const getItem = `-- name: GetItem :one
-SELECT id, user_id, category_id, name, brand, description, purchase_year, purchase_price, price_currency, purchase_place, condition_rating, preference_rating, last_worn_on, storage_location, season, color, size, status, version, archived_at, deleted_at, created_at, updated_at FROM items
-WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL
+SELECT i.id, i.user_id, i.category_id, i.name, i.brand, i.description, i.purchase_year, i.purchase_price, i.price_currency, i.purchase_place, i.condition_rating, i.preference_rating, i.last_worn_on, i.storage_location, i.season, i.color, i.size, i.status, i.version, i.archived_at, i.deleted_at, i.created_at, i.updated_at, c.name AS category_name
+FROM items i
+LEFT JOIN categories c
+  ON c.id = i.category_id AND c.user_id = i.user_id AND c.deleted_at IS NULL
+WHERE i.id = $1 AND i.user_id = $2 AND i.deleted_at IS NULL
 LIMIT 1
 `
 
@@ -189,9 +192,36 @@ type GetItemParams struct {
 	UserID uuid.UUID
 }
 
-func (q *Queries) GetItem(ctx context.Context, arg GetItemParams) (Item, error) {
+type GetItemRow struct {
+	ID               uuid.UUID
+	UserID           uuid.UUID
+	CategoryID       uuid.UUID
+	Name             string
+	Brand            *string
+	Description      *string
+	PurchaseYear     *int16
+	PurchasePrice    *int64
+	PriceCurrency    *string
+	PurchasePlace    *string
+	ConditionRating  *int16
+	PreferenceRating *int16
+	LastWornOn       *time.Time
+	StorageLocation  *string
+	Season           *string
+	Color            *string
+	Size             *string
+	Status           string
+	Version          int64
+	ArchivedAt       *time.Time
+	DeletedAt        *time.Time
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	CategoryName     *string
+}
+
+func (q *Queries) GetItem(ctx context.Context, arg GetItemParams) (GetItemRow, error) {
 	row := q.db.QueryRow(ctx, getItem, arg.ID, arg.UserID)
-	var i Item
+	var i GetItemRow
 	err := row.Scan(
 		&i.ID,
 		&i.UserID,
@@ -216,6 +246,7 @@ func (q *Queries) GetItem(ctx context.Context, arg GetItemParams) (Item, error) 
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CategoryName,
 	)
 	return i, err
 }

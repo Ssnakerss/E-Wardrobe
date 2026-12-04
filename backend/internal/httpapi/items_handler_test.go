@@ -396,7 +396,7 @@ func TestItemJSONRendersTheContract(t *testing.T) {
 	}
 
 	want := []string{
-		"id", "category_id", "name", "brand", "description", "purchase_year", "purchase_price",
+		"id", "category_id", "category_name", "name", "brand", "description", "purchase_year", "purchase_price",
 		"price_currency", "purchase_place", "condition_rating", "preference_rating", "last_worn_on",
 		"storage_location", "season", "color", "size", "status", "version", "archived_at",
 		"created_at", "updated_at",

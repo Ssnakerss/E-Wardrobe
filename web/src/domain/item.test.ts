@@ -11,6 +11,7 @@ function createItem(overrides: Partial<Item> = {}): Item {
   return {
     id: 'test-id',
     category_id: 'cat-1',
+    category_name: null,
     name: 'Test Item',
     brand: 'Test Brand',
     description: 'Test description',

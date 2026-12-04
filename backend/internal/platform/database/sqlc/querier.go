@@ -44,7 +44,7 @@ type Querier interface {
 	EnsureUserSyncState(ctx context.Context, userID uuid.UUID) error
 	GetCategory(ctx context.Context, arg GetCategoryParams) (Category, error)
 	GetInvitationByTokenHash(ctx context.Context, tokenHash string) (Invitation, error)
-	GetItem(ctx context.Context, arg GetItemParams) (Item, error)
+	GetItem(ctx context.Context, arg GetItemParams) (GetItemRow, error)
 	GetOrCreateUserSyncState(ctx context.Context, userID uuid.UUID) (UserSyncState, error)
 	GetPhoto(ctx context.Context, arg GetPhotoParams) (ItemPhoto, error)
 	GetPhotoByItem(ctx context.Context, arg GetPhotoByItemParams) ([]ItemPhoto, error)

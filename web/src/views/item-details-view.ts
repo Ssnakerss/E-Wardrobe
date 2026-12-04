@@ -220,7 +220,7 @@ export class ItemDetailsView implements View {
       className: 'item-details',
       children: [
         this.field('Brand', this.item.brand),
-        this.field('Category', this.item.category_id || '—'),
+        this.field('Category', this.item.category_name || '—'),
         this.field('Season', this.item.season?.replace('_', ' ') ?? null),
         this.field('Color', this.item.color),
         this.field('Size', this.item.size),

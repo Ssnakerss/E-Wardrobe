@@ -182,6 +182,7 @@ export function buildTestItem(overrides?: Partial<ItemFields>): Item {
     id: 'item-test-001',
     name: 'Test Item',
     category_id: 'cat-test-001',
+    category_name: null,
     condition_rating: 3,
     preference_rating: 2,
     purchase_price: '1500',

@@ -318,6 +318,7 @@ export class ItemsView implements View {
                   }
                 }
               },
+              onItemClick: (id) => navigate(`/items/${id}`),
             }),
           );
         }
