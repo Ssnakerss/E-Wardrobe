@@ -309,7 +309,12 @@ func (s *Service) UpdatePhotoOrderBatch(ctx context.Context, exec database.Execu
 	return nil
 }
 
-// GetContent returns a reader for the photo content.
+// GetContent returns a reader for the photo content of the requested variant.
+//
+// The reader is whatever the storage backend produces, so it seeks when the backend
+// can seek, and the caller must take the length of the bytes from the reader: the
+// size_bytes column describes the original even when variant=thumbnail serves a
+// smaller, separately stored file.
 func (s *Service) GetContent(ctx context.Context, exec database.Executor, id, userID uuid.UUID, variant string) (io.ReadCloser, error) {
 	photo, err := s.repo.GetByID(ctx, exec, id, userID)
 	if err != nil {

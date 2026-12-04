@@ -75,6 +75,10 @@ func (s *LocalPhotoStorage) Save(ctx context.Context, key string, content io.Rea
 }
 
 // Open reads the content stored at the given key.
+//
+// The *os.File is returned unwrapped on purpose: it implements io.ReadSeekCloser,
+// and the photo endpoint serves it through http.ServeContent, which needs a real
+// seek. Wrapping it in a plain reader hides that and the endpoint sends no bytes.
 func (s *LocalPhotoStorage) Open(ctx context.Context, key string) (io.ReadCloser, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

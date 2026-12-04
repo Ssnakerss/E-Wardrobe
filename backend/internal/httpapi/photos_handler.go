@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/Ssnakerss/E-Wardrobe/internal/photos"
 	"github.com/Ssnakerss/E-Wardrobe/internal/platform/database"
@@ -147,8 +149,8 @@ func (h *photoHandler) getPhotoContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The metadata comes first: it decides the content type and the length, and a
-	// missing or foreign photo is answered before any bytes are streamed.
+	// The metadata comes first: it decides the content type and the cache validator,
+	// and a missing or foreign photo is answered before any bytes are streamed.
 	photo, err := h.svc.GetByID(r.Context(), h.pool, photoID, userID)
 	if err != nil {
 		WriteError(w, mapPhotoError(err))
@@ -170,22 +172,65 @@ func (h *photoHandler) getPhotoContent(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", *photo.MimeType)
 	}
 
-	if photo.SizeBytes != nil {
-		w.Header().Set("Content-Length", strconv.FormatInt(*photo.SizeBytes, 10))
+	// No Content-Length here on purpose. The row records the size of the original,
+	// while ?variant=thumbnail serves a different, smaller file; the length has to
+	// come from the bytes being written, and servePhotoContent gets it from the
+	// reader.
+	//
+	// The ETag names the exact bytes: the variant is part of it because one URL path
+	// serves two different files, and the version is part of it because a re-upload
+	// bumps the version. Last-Modified alone, at one second of granularity, would let
+	// two uploads inside the same second look identical to a client's cache.
+	w.Header().Set("ETag", photoContentETag(photoID, variant, photo.Version))
+
+	servePhotoContent(w, r, photo.UpdatedAt, rc)
+}
+
+// photoContentETag builds the strong validator for one variant of one photo version.
+func photoContentETag(photoID uuid.UUID, variant string, version int64) string {
+	if variant == "" {
+		// The empty variant serves the original, so it must not share a validator
+		// with the thumbnail.
+		variant = "original"
 	}
 
-	// Serve content directly without seeking
-	http.ServeContent(w, r, "", photo.UpdatedAt, nopSeeker{rc})
+	return strconv.Quote(photoID.String() + "-" + variant + "-" + strconv.FormatInt(version, 10))
 }
 
-// nopSeeker wraps an io.ReadCloser to implement io.ReadSeeker
-// by always returning SeekEnd with offset 0.
-type nopSeeker struct {
-	io.ReadCloser
-}
+// servePhotoContent writes the photo bytes to the response.
+//
+// http.ServeContent asks the content how long it is before it writes a single byte,
+// and it trusts the answer. Passing it a reader that only looks like an
+// io.ReadSeeker used to make it compute a size of zero, overwrite Content-Length
+// with "0" and copy nothing: the endpoint answered 200 with an empty body, and the
+// gallery showed a broken image. The local storage hands back an *os.File, which
+// seeks for real, so the type assertion below is what keeps the endpoint honest
+// about the bytes it sends, and gives range requests their windows.
+//
+// A backend that cannot seek still gets its content out, streamed as it is read:
+// no Content-Length and no range support, which is all the transport can promise
+// when the length is unknown.
+func servePhotoContent(w http.ResponseWriter, r *http.Request, modTime time.Time, rc io.Reader) {
+	if rs, ok := rc.(io.ReadSeekCloser); ok {
+		http.ServeContent(w, r, "", modTime, rs)
+		return
+	}
 
-func (s nopSeeker) Seek(offset int64, whence int) (int64, error) {
-	return offset, nil
+	w.Header().Set("Last-Modified", modTime.UTC().Format(http.TimeFormat))
+
+	// ServeContent is not in play here, so conditional requests are answered by hand.
+	if etag := w.Header().Get("ETag"); etag != "" {
+		if match := r.Header.Get("If-None-Match"); match != "" && strings.Contains(match, etag) {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+	}
+
+	w.WriteHeader(http.StatusOK)
+
+	if r.Method != http.MethodHead {
+		_, _ = io.Copy(w, rc)
+	}
 }
 
 // deletePhoto handles DELETE /photos/{photoId}.
