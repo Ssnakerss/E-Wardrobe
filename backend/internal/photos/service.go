@@ -97,6 +97,11 @@ func (s *Service) ListByItem(ctx context.Context, exec database.Executor, itemID
 	return s.repo.GetByItem(ctx, exec, itemID, userID)
 }
 
+// ListByItems returns all photos for several items, grouped by item ID.
+func (s *Service) ListByItems(ctx context.Context, exec database.Executor, itemIDs []uuid.UUID, userID uuid.UUID) (map[uuid.UUID][]Photo, error) {
+	return s.repo.GetByItems(ctx, exec, itemIDs, userID)
+}
+
 // Update applies a partial update to a photo under optimistic concurrency. As with
 // items, base_version says which version the caller read; without it a blind write
 // would overwrite a change made elsewhere.

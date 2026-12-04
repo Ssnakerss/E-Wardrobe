@@ -48,6 +48,7 @@ type Querier interface {
 	GetOrCreateUserSyncState(ctx context.Context, userID uuid.UUID) (UserSyncState, error)
 	GetPhoto(ctx context.Context, arg GetPhotoParams) (ItemPhoto, error)
 	GetPhotoByItem(ctx context.Context, arg GetPhotoByItemParams) ([]ItemPhoto, error)
+	GetPhotosByItems(ctx context.Context, arg GetPhotosByItemsParams) ([]ItemPhoto, error)
 	GetProcessedMutation(ctx context.Context, arg GetProcessedMutationParams) (ProcessedMutation, error)
 	GetRecoveryTokenByHash(ctx context.Context, tokenHash string) (AccountRecoveryToken, error)
 	GetSessionByTokenHash(ctx context.Context, tokenHash string) (Session, error)
@@ -59,6 +60,9 @@ type Querier interface {
 	ListInvitations(ctx context.Context, limit int32) ([]ListInvitationsRow, error)
 	// Every filter except the user and the archive switch is optional and reaches the
 	// database as SQL NULL; sqlc.narg is what keeps those parameters nullable.
+	// Cursor pagination: when cursor_updated_at and cursor_id are both non-null,
+	// the query uses (updated_at, id) < (cursor_updated_at, cursor_id) for DESC
+	// ordering, replacing OFFSET-based pagination.
 	ListItems(ctx context.Context, arg ListItemsParams) ([]Item, error)
 	ListStorageLocationSuggestions(ctx context.Context, arg ListStorageLocationSuggestionsParams) ([]*string, error)
 	// One row more than the page: the pull path uses the extra row to say whether

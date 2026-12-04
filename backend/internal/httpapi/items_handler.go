@@ -135,9 +135,21 @@ func (h *itemHandler) listItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Attach photos to every listed item in one batch query instead of one per item.
+	itemIDs := make([]uuid.UUID, 0, len(itemsList))
+	for _, item := range itemsList {
+		itemIDs = append(itemIDs, item.ID)
+	}
+	photoMap, err := h.photoSvc.ListByItems(r.Context(), h.pool, itemIDs, userID)
+	if err != nil {
+		slog.Error("list item photos failed", "error", err, "user_id", opts.UserID)
+		WriteError(w, mapPhotoError(err))
+		return
+	}
+
 	rendered := make([]map[string]any, 0, len(itemsList))
 	for _, item := range itemsList {
-		rendered = append(rendered, itemJSON(item))
+		rendered = append(rendered, itemJSONWithPhotos(item, photoMap[item.ID]))
 	}
 
 	// Build next cursor from the last item.

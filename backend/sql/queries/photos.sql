@@ -17,6 +17,13 @@ SELECT * FROM item_photos
 WHERE item_id = $1 AND user_id = $2 AND deleted_at IS NULL
 ORDER BY sort_order, created_at;
 
+-- name: GetPhotosByItems :many
+SELECT * FROM item_photos
+WHERE item_id = ANY($1::uuid[])
+  AND user_id = $2
+  AND deleted_at IS NULL
+ORDER BY item_id, sort_order, created_at;
+
 -- name: UpdatePhoto :one
 -- COALESCE keeps the stored value when the patch omits a field, and sqlc.narg is
 -- what lets an absent field reach the database as NULL even for status, which is

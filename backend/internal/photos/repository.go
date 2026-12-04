@@ -81,6 +81,31 @@ func (r *Repository) GetByItem(ctx context.Context, exec database.Executor, item
 	return result, nil
 }
 
+// GetByItems returns all photos for several items, grouped by item ID.
+func (r *Repository) GetByItems(ctx context.Context, exec database.Executor, itemIDs []uuid.UUID, userID uuid.UUID) (map[uuid.UUID][]Photo, error) {
+	if len(itemIDs) == 0 {
+		return map[uuid.UUID][]Photo{}, nil
+	}
+
+	q := sqlc.NewFromExecutor(exec)
+
+	rows, err := q.GetPhotosByItems(ctx, sqlc.GetPhotosByItemsParams{
+		Column1: itemIDs,
+		UserID:  userID,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("get photos by items: %w", err)
+	}
+
+	result := make(map[uuid.UUID][]Photo, len(itemIDs))
+	for _, p := range rows {
+		photo := toPhoto(p)
+		result[photo.ItemID] = append(result[photo.ItemID], photo)
+	}
+
+	return result, nil
+}
+
 // Update updates a photo metadata record with a version check.
 //
 // userID is passed separately because the owner of the row is never derived from

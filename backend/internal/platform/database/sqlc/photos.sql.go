@@ -161,6 +161,57 @@ func (q *Queries) GetPhotoByItem(ctx context.Context, arg GetPhotoByItemParams) 
 	return items, nil
 }
 
+const getPhotosByItems = `-- name: GetPhotosByItems :many
+SELECT id, item_id, user_id, sort_order, status, object_key, thumbnail_key, mime_type, size_bytes, width, height, content_hash, processing_error, version, deleted_at, created_at, updated_at FROM item_photos
+WHERE item_id = ANY($1::uuid[])
+  AND user_id = $2
+  AND deleted_at IS NULL
+ORDER BY item_id, sort_order, created_at
+`
+
+type GetPhotosByItemsParams struct {
+	Column1 []uuid.UUID
+	UserID  uuid.UUID
+}
+
+func (q *Queries) GetPhotosByItems(ctx context.Context, arg GetPhotosByItemsParams) ([]ItemPhoto, error) {
+	rows, err := q.db.Query(ctx, getPhotosByItems, arg.Column1, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ItemPhoto{}
+	for rows.Next() {
+		var i ItemPhoto
+		if err := rows.Scan(
+			&i.ID,
+			&i.ItemID,
+			&i.UserID,
+			&i.SortOrder,
+			&i.Status,
+			&i.ObjectKey,
+			&i.ThumbnailKey,
+			&i.MimeType,
+			&i.SizeBytes,
+			&i.Width,
+			&i.Height,
+			&i.ContentHash,
+			&i.ProcessingError,
+			&i.Version,
+			&i.DeletedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const softDeletePhoto = `-- name: SoftDeletePhoto :one
 UPDATE item_photos
 SET deleted_at = now(), version = version + 1, updated_at = now()
