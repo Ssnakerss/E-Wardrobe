@@ -5,7 +5,7 @@
 import { element, on } from '../dom/element.js';
 import type { View } from '../app/lifecycle.js';
 import { navigate, getCurrentParams } from '../app/router.js';
-import { fetchItem, updateItem, archiveItem, deleteItem, type Item } from '../api/items.js';
+import { fetchItem, updateItem, archiveItem, deleteItem, type Item, type ItemFields } from '../api/items.js';
 import { createConfirmDialog } from '../components/confirm-dialog.js';
 import { createConflictDialog } from '../components/conflict-dialog.js';
 import { formatPrice } from '../domain/money.js';
@@ -307,8 +307,8 @@ export class ItemDetailsView implements View {
     if (archiveBtn) {
       this.cleanup.push(
         on(archiveBtn, 'click', async () => {
+          const newArchived = !current.archived_at;
           try {
-            const newArchived = !current.archived_at;
             await archiveItem(current.id, {
               base_version: current.version,
               archived: newArchived,
@@ -322,12 +322,18 @@ export class ItemDetailsView implements View {
             if (error instanceof Error && 'kind' in error) {
               const apiError = error as Error & { kind: string; message: string };
               if (apiError.kind === 'version_conflict') {
+                const draft: Partial<ItemFields> = {};
                 createConflictDialog({
                   original: current,
-                  draft: { storage_location: 'Updated' },
+                  draft,
                   onUseServer: () => this.loadItem(),
-                  onKeepDraft: () => {},
-                  onManual: () => {},
+                  onKeepDraft: () => {
+                    void archiveItem(current.id, {
+                      base_version: current.version,
+                      archived: newArchived,
+                    }).then(() => void this.loadItem());
+                  },
+                  onManual: () => this.loadItem(),
                 });
               } else {
                 createToast({ type: 'error', message: apiError.message });

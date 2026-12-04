@@ -134,12 +134,12 @@ describe('normalizeApiError', () => {
         null,
         false,
       );
-      expect(error.retryAfter).toBe(30000);
+      expect(error.retryAfterMs).toBe(30000);
     });
 
     it('returns null when no Retry-After header', () => {
       const error = normalizeApiError(createResponse(429), null, false);
-      expect(error.retryAfter).toBeNull();
+      expect(error.retryAfterMs).toBeNull();
     });
   });
 

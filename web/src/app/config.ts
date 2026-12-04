@@ -7,15 +7,20 @@ const VITE_API_BASE = import.meta.env.VITE_API_BASE;
 
 /**
  * Returns the API base URL.
- * In production (Vite build) VITE_API_BASE is undefined, so we default to '/api'.
- * We always return an absolute URL because new URL(path, base) requires an absolute base.
+ * Lazily evaluated so window.location is not accessed at module load,
+ * which keeps the module testable and SSR-safe.
  */
 function getApiBase(): string {
   if (VITE_API_BASE) return VITE_API_BASE;
   // Fallback: use current origin + default path
-  return `${window.location.protocol}//${window.location.host}/api`;
+  if (typeof window !== 'undefined') {
+    return `${window.location.protocol}//${window.location.host}/api`;
+  }
+  return '/api';
 }
 
 export const config = {
-  apiBase: getApiBase(),
+  get apiBase(): string {
+    return getApiBase();
+  },
 } as const;

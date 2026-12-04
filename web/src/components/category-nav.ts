@@ -11,7 +11,6 @@ import {
   createCategory,
   updateCategory,
   deleteCategory,
-  archiveCategory,
 } from '../api/categories.js';
 import {
   buildCategoryTree,
@@ -25,6 +24,7 @@ import {
 import type { View } from '../app/lifecycle.js';
 import type { ApiError } from '../api/errors.js';
 import { createToast } from './toast.js';
+import { createPromptDialog } from './prompt-dialog.js';
 
 interface CategoryNavOptions {
   onCategorySelect?: (categoryId: string) => void;
@@ -64,8 +64,12 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
   }
 
   async function handleCreate(parentId: string | null): Promise<void> {
-    // TODO: Replace prompt with proper UI dialog component
-    const name = prompt('Enter category name:');
+    const name = await createPromptDialog({
+      title: 'New category',
+      message: 'Enter category name:',
+      confirmLabel: 'Create',
+      cancelLabel: 'Cancel',
+    });
     if (!name || name.trim().length === 0) return;
 
     try {
@@ -89,8 +93,13 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
     const node = getCategoryById(tree, nodeId);
     if (!node) return;
 
-    // TODO: Replace prompt with proper UI dialog component
-    const newName = prompt('Enter new name:', node.name);
+    const newName = await createPromptDialog({
+      title: 'Rename category',
+      message: 'Enter new name:',
+      defaultValue: node.name,
+      confirmLabel: 'Save',
+      cancelLabel: 'Cancel',
+    });
     if (!newName || newName.trim().length === 0 || newName.trim() === node.name) return;
 
     try {
@@ -117,8 +126,7 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
 
     const descendantIds = getAllDescendantIds(tree, nodeId);
     if (newParentId !== null && descendantIds.includes(newParentId)) {
-      // TODO: Replace alert with proper UI error dialog
-      alert('Cannot move a category into its own subtree.');
+      createToast({ type: 'error', message: 'Cannot move a category into its own subtree.' });
       return;
     }
 
@@ -174,7 +182,7 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
         createToast({ type: 'warning', message: 'Unarchive is not available for categories' });
         return;
       } else {
-        await archiveCategory(nodeId, node.version);
+        await deleteCategory(nodeId, node.version);
         categories = categories.filter((c) => c.id !== nodeId);
         tree = buildCategoryTree(categories);
         render(containerRef.current);
@@ -438,11 +446,10 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
     return li;
   }
 
-  function handleMovePrompt(node: CategoryNode): void {
-    // TODO: Replace prompt/alert with proper UI dialog component
+  async function handleMovePrompt(node: CategoryNode): Promise<void> {
     const availableParents = getAvailableParents(tree, node.id);
     if (availableParents.length === 0) {
-      alert('No valid parent categories available.');
+      createToast({ type: 'error', message: 'No valid parent categories available.' });
       return;
     }
 
@@ -450,9 +457,12 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
       .map((p: CategoryFlat) => `${p.parent_id === null ? '(root)' : p.name}: ${p.name}`)
       .join('\n');
 
-    const choice = prompt(
-      `Move "${node.name}" to:\n\n${options}\n\nEnter the category name or "(root)" for root.`,
-    );
+    const choice = await createPromptDialog({
+      title: `Move "${node.name}"`,
+      message: `Available parents:\n${options}\n\nEnter the category name or "(root)" for root.`,
+      confirmLabel: 'Move',
+      cancelLabel: 'Cancel',
+    });
 
     if (!choice) return;
 
@@ -466,7 +476,7 @@ export function createCategoryNav(opts: CategoryNavOptions = {}): View {
       if (found) {
         newParentId = found.id;
       } else {
-        alert('Category not found. Try again.');
+        createToast({ type: 'error', message: 'Category not found. Try again.' });
         return;
       }
     }

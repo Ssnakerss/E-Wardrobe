@@ -25,7 +25,7 @@ export interface ApiError extends Error {
   code: string;
   message: string;
   details: ApiErrorDetails | null;
-  retryAfter: number | null;
+  retryAfterMs: number | null;
   currentVersion: number | null;
 }
 
@@ -44,7 +44,7 @@ export function normalizeApiError(
       code: 'network_error',
       message: 'Network error. Check your connection.',
       details: null,
-      retryAfter: null,
+      retryAfterMs: null,
       currentVersion: null,
       name: 'ApiError',
     };
@@ -57,7 +57,7 @@ export function normalizeApiError(
       code: 'unknown',
       message: 'No response from server.',
       details: null,
-      retryAfter: null,
+      retryAfterMs: null,
       currentVersion: null,
       name: 'ApiError',
     };
@@ -146,7 +146,7 @@ export function normalizeApiError(
     code: errorCode,
     message: errorMessage,
     details,
-    retryAfter: retryAfterMs,
+    retryAfterMs: retryAfterMs,
     currentVersion,
     name: 'ApiError',
   };
@@ -173,7 +173,7 @@ export function validateResponse(
       code: 'invalid_response',
       message: 'Unexpected response content type.',
       details: null,
-      retryAfter: null,
+      retryAfterMs: null,
       currentVersion: null,
       name: 'ApiError',
     };

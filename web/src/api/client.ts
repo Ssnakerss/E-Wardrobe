@@ -7,10 +7,13 @@ import { normalizeApiError } from './errors.js';
 import { getCsrfToken, refreshCsrfToken } from './csrf.js';
 import { config } from '../app/config.js';
 
-const API_BASE = config.apiBase;
+function getApiBase(): string {
+  return config.apiBase;
+}
 
 interface FetchOptions extends Omit<RequestInit, 'body'> {
   body?: unknown;
+  params?: Record<string, string | number | boolean | null | undefined>;
 }
 
 /**
@@ -20,7 +23,7 @@ function buildUrl(
   path: string,
   params?: Record<string, string | number | boolean | null | undefined>,
 ): string {
-  const url = new URL(path, API_BASE);
+  const url = new URL(path, getApiBase());
   if (params) {
     for (const [key, value] of Object.entries(params)) {
       if (value === null || value === undefined) continue;
@@ -47,16 +50,30 @@ function serializeBody(body: unknown): { body: BodyInit | undefined; contentType
 
 /**
  * Main fetch wrapper with CSRF, error handling, and abort support.
+ * Builds the URL once from path + params.
  */
 export async function apiFetch<T>(
   method: string,
   path: string,
   options: FetchOptions = {},
 ): Promise<T> {
-  const { body: rawBody, headers: extraHeaders, ...restOptions } = options;
+  const { body: rawBody, headers: extraHeaders, params, ...restOptions } = options;
 
   // Serialize body
-  const { body, contentType } = serializeBody(rawBody);
+  const { body: serializedBody, contentType } = serializeBody(rawBody);
+
+  // FormData is single-use; clone a fresh copy for each fetch attempt
+  // so a CSRF retry (419) can resend the body.
+  const getBody = (): BodyInit | undefined => {
+    if (serializedBody instanceof FormData) {
+      const clone = new FormData();
+      for (const [key, value] of serializedBody.entries()) {
+        clone.append(key, value);
+      }
+      return clone;
+    }
+    return serializedBody;
+  };
 
   // Build headers
   const headers: Record<string, string> = {};
@@ -80,7 +97,7 @@ export async function apiFetch<T>(
   }
 
   // Build URL with params if present in path
-  const url = buildUrl(path);
+  const url = buildUrl(path, params);
 
   // Create abort signal if not provided
   const controller = new AbortController();
@@ -93,7 +110,7 @@ export async function apiFetch<T>(
       method,
       credentials: 'same-origin',
       headers,
-      body,
+      body: getBody(),
       signal,
       ...restOptions,
     });
@@ -123,7 +140,7 @@ export async function apiFetch<T>(
       method,
       credentials: 'same-origin',
       headers,
-      body,
+      body: getBody(),
       signal,
       ...restOptions,
     });
@@ -198,8 +215,7 @@ export const apiGet = <T>(
   params?: Record<string, string | number | boolean | null | undefined>,
   options?: RequestInit,
 ): Promise<T> => {
-  const url = buildUrl(path, params);
-  return apiFetch<T>('GET', url, options);
+  return apiFetch<T>('GET', path, { ...options, params });
 };
 
 export const apiPost = <T>(path: string, body?: unknown, options?: RequestInit): Promise<T> =>
